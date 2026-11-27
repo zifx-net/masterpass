@@ -44,18 +44,6 @@ Even when compiling or modifying the source code privately under the Non-Commerc
 
 ---
 
-## Version Map (App Store ↔ Git Tag)
-
-Every official App Store release maps strictly to an immutable Annotated Tag on `main` and a corresponding GitHub Release containing the exact build environment, build command, and unsigned main Mach-O SHA-256 checksum:
-
-| App Store Version | Build | Git Tag | Commit | Status |
-| :--- | :---: | :---: | :---: | :--- |
-| `1.0.0` | `1` | [`v1.0.0`](https://github.com/OWNER/masterpass/releases/tag/v1.0.0) | _Pending_ | 🚧 Preparing |
-
-> Note: Replace `OWNER` in docs and `BuildProvenance.swift` with your official GitHub account before tagging the first public release. Published tags are permanently immutable and must never be overwritten or rewritten.
-
----
-
 ## Reproducible Builds & Independent Verification
 
 ### 1. In-App Build Provenance

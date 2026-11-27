@@ -44,18 +44,6 @@ MasterPass 是一款面向 iOS 的**完全离线**密码与数字资产保险库
 
 ---
 
-## 版本对照表（App Store ↔ Git Tag）
-
-每个正式上架版本均严格对应 `main` 分支上一个不可变的 Annotated Tag 与 GitHub Release（含完整编译环境、编译命令及去签名主程序 Mach-O 的 SHA-256 核验值）：
-
-| App Store 版本 | Build 号 | Git Tag | 对应 Commit | 上线状态 |
-| :--- | :---: | :---: | :---: | :--- |
-| `1.0.0` | `1` | [`v1.0.0`](https://github.com/OWNER/masterpass/releases/tag/v1.0.0) | _待发布_ | 🚧 准备中 |
-
-> 注：请将本仓库文档及 `BuildProvenance.swift` 中的 `OWNER` 替换为正式 GitHub 账号名后再发布首个正式 Tag。已上线版本的 Tag 永久锁定，禁止覆盖或重写。
-
----
-
 ## 可复现构建与透明核验
 
 ### 1. App 内构建溯源
