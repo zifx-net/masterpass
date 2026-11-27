@@ -1,0 +1,77 @@
+# ==============================================================================
+# MasterPass Xcode / Swift / macOS .gitignore
+# 注意：Package.resolved 必须纳入版本控制以保障可复现构建，切勿忽略！
+# ==============================================================================
+
+# macOS system files
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Xcode user-specific state & workspace data
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.hmap
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+project.xcworkspace/xcuserdata/
+
+# Xcode build outputs, archives, IPAs & debug symbols
+DerivedData/
+build/
+dist/
+*.xcarchive
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.xcresult
+*.app
+
+# Certificates, signing assets, keys & secrets (NEVER commit to git!)
+*.p12
+*.cer
+*.crt
+*.der
+*.pem
+*.key
+*.p8
+*.mobileprovision
+*.provisionprofile
+*.keystore
+*.jks
+AuthKey_*.p8
+ExportOptions*.plist
+.env
+.env.*
+secrets/
+signing/
+
+# Swift Package Manager (keep Package.resolved tracked!)
+.build/
+.swiftpm/xcode/xcuserdata/
+.swiftpm/configuration/registries.json
+
+# Coverage & profiling output
+*.profraw
+*.profdata
+
+# Local vault test artifacts & temporary files
+*.mpdb
+*.mpdb-wal
+*.mpdb-shm
+backup-log.sqlite*
+tmp/
+
+# Python helper caches
+__pycache__/
+*.pyc

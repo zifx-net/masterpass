@@ -1,0 +1,162 @@
+================================================================================
+MASTERPASS SOURCE-AVAILABLE NON-COMMERCIAL LICENSE (VERSION 1.0)
+================================================================================
+
+Copyright (c) 2026 harido <harido@zifx.net>. All Rights Reserved.
+
+IMPORTANT NOTICE:
+This software is SOURCE-AVAILABLE, NOT OPEN SOURCE (as defined by the Open
+Source Initiative). You may use this software under ONE of two licenses:
+  (A) This Non-Commercial License, strictly for non-commercial purposes; OR
+  (B) A separate written Commercial License obtained from the Author
+      (see LICENSE-COMMERCIAL.md).
+
+In the event of any discrepancy between the English text and the Chinese
+translation below, the English text shall prevail.
+
+--------------------------------------------------------------------------------
+1. DEFINITIONS
+--------------------------------------------------------------------------------
+- "Author" means the copyright holder of MasterPass (harido, harido@zifx.net).
+- "Software" means the source code, scripts, build configurations, and
+  documentation published in this repository, EXCLUDING Brand Assets.
+- "Brand Assets" means the MasterPass name, app icon, shield-keyhole logo,
+  trademarks, App Store screenshots, marketing copy, and visual branding.
+- "Commercial Use" means any use directly or indirectly intended for or
+  directed toward commercial advantage, monetary compensation, business
+  operations, or revenue generation.
+
+--------------------------------------------------------------------------------
+2. PERMITTED USES (NON-COMMERCIAL ONLY)
+--------------------------------------------------------------------------------
+Subject to strict compliance with all terms of this License, the Author grants
+you a personal, revocable, non-exclusive, non-transferable, royalty-free
+license to:
+  (a) View, read, and audit the Software for transparency, security review,
+      and personal learning or academic research;
+  (b) Compile the Software locally on your own device to verify build
+      reproducibility against official App Store releases;
+  (c) Install and run the Software strictly for your own private, personal,
+      non-commercial use;
+  (d) Modify the Software strictly for your own private, personal,
+      non-commercial use.
+
+--------------------------------------------------------------------------------
+3. PROHIBITED USES
+--------------------------------------------------------------------------------
+Without prior written Commercial License approval from the Author via email,
+you are strictly PROHIBITED from:
+  (a) Publishing, submitting, or distributing the Software or any derivative
+      work on the Apple App Store, TestFlight (public), enterprise app stores,
+      or any third-party software distribution channel;
+  (b) Monetizing the Software or any derivative work in any form, including
+      paid downloads, in-app purchases, subscriptions, advertisements,
+      sponsorships, or donations tied to distribution;
+  (c) Using, deploying, or customizing the Software for any company,
+      enterprise, commercial organization, or client project;
+  (d) Distributing the Software or derivative works for a fee, or bundling
+      the Software into paid courses, training materials, books, SaaS
+      services, or commercial products;
+  (e) Using any Brand Assets (including the "MasterPass" name and App Icon)
+      in any redistributed, modified, or derivative work;
+  (f) Removing, altering, or obscuring copyright notices or license files.
+
+Note: Compiling or auditing the Software locally for verification does NOT
+grant any right to redistribute, publish, or commercially exploit the Software.
+
+--------------------------------------------------------------------------------
+4. RESERVATION OF BRAND ASSETS
+--------------------------------------------------------------------------------
+All rights, title, and interest in and to the Brand Assets are exclusively
+reserved by the Author. No license or right to use any Brand Assets is granted
+under this License.
+
+--------------------------------------------------------------------------------
+5. AUTOMATIC TERMINATION
+--------------------------------------------------------------------------------
+This License and all rights granted hereunder will terminate AUTOMATICALLY and
+immediately without notice if you breach any term of this License. Upon
+termination, you must immediately cease all use of the Software and permanently
+destroy all copies, builds, and derivative works of the Software in your
+possession or control. Termination does not limit the Author's right to seek
+legal remedies or damages for infringement.
+
+--------------------------------------------------------------------------------
+6. DISCLAIMER OF WARRANTY AND LIMITATION OF LIABILITY
+--------------------------------------------------------------------------------
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. IN NO EVENT SHALL THE
+AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+================================================================================
+MASTERPASS 源码可见非商用许可协议（中文参考译文 · 1.0 版）
+================================================================================
+
+版权所有 (c) 2026 harido <harido@zifx.net>。保留所有权利。
+
+重要提示：
+本软件采用「源码可见（Source-Available）」模式，不属于 OSI 定义的开源软件。
+使用者必须在以下两种授权中二选一：
+  （A）严格遵守本非商用许可协议；或
+  （B）另行联系作者获取书面商业授权（详见 LICENSE-COMMERCIAL.md）。
+
+如中英文文本存在任何理解分歧，以英文原文为准。
+
+--------------------------------------------------------------------------------
+一、定义
+--------------------------------------------------------------------------------
+- 「作者」指 MasterPass 的著作权人（harido，联系邮箱：harido@zifx.net）。
+- 「本软件」指本仓库公开的源代码、构建脚本、配置文件与文档，不包含「品牌素材」。
+- 「品牌素材」指 MasterPass 名称、应用图标、盾牌锁孔标识、商标、应用商店截图、
+  宣传文案及其他品牌视觉资产。
+- 「商业用途」指任何直接或间接以获取商业利益、经济回报、企业经营或创收为目的的
+  使用行为。
+
+--------------------------------------------------------------------------------
+二、允许的使用范围（仅限非商用）
+--------------------------------------------------------------------------------
+在严格遵守本协议全部条款的前提下，作者授予您一项个人的、可撤销的、非排他的、
+不可转让的免费许可，允许您：
+  1. 阅读、审查与审计本软件源码，用于透明核验、安全研究与个人学习；
+  2. 在您本人设备上本地编译本软件，用于核对官方 App Store 安装包与源码的一致性；
+  3. 仅限您本人私下安装、运行本软件进行非商用自用；
+  4. 仅限您本人私下对本软件进行非商用修改。
+
+--------------------------------------------------------------------------------
+三、严格禁止的行为
+--------------------------------------------------------------------------------
+未经作者通过电子邮件出具书面商业授权，严格禁止以下任何行为：
+  1. 将本软件或其任何衍生作品上架至 Apple App Store、公开 TestFlight、企业分发
+     平台或任何第三方应用商店/分发渠道；
+  2. 以任何形式对本软件或其衍生作品进行商业变现，包括但不限于付费下载、应用内购、
+     订阅收费、植入广告或与分发挂钩的赞助/打赏；
+  3. 在任何公司、企业、商业组织或客户外包项目中使用、部署或二次开发本软件；
+  4. 付费分发本软件或将其捆绑进付费课程、培训资料、出版物、SaaS 服务或商业产品中；
+  5. 在任何修改版、衍生作品或对外展示中使用本软件的品牌素材（包括 MasterPass 名称
+     与应用图标）；
+  6. 删除、篡改或隐藏本软件中的版权声明与许可协议文件。
+
+特别说明：您为核验源码而在本地编译本软件的行为，不代表获得任何商用、分发或上架权利。
+
+--------------------------------------------------------------------------------
+四、品牌素材权利保留
+--------------------------------------------------------------------------------
+所有品牌素材的著作权、商标权及相关权益均归作者独家保留，本协议不授予任何品牌素材的
+使用许可。
+
+--------------------------------------------------------------------------------
+五、违约自动终止
+--------------------------------------------------------------------------------
+一旦您违反本协议任何条款，本协议及项下授予您的全部许可将立即自动终止，无需作者另行
+通知。许可终止后，您必须立即停止一切使用行为，并永久销毁您持有或控制的全部本软件
+副本、编译产物及衍生作品。许可终止不影响作者依法追究侵权责任与主张赔偿的权利。
+
+--------------------------------------------------------------------------------
+六、免责声明与责任限制
+--------------------------------------------------------------------------------
+本软件按「现状（AS IS）」提供，不附带任何明示或暗示的担保，包括但不限于适销性、
+特定用途适用性及不侵权担保。在任何情况下，作者均不对因使用或无法使用本软件而产生
+的任何直接、间接、附带或后果性损害承担责任。
