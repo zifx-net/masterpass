@@ -34,13 +34,14 @@ struct CodecRecoveryKit: RecoveryKitService {
 
     func format(secretKey: SecureBytes) -> String { (try? SecretKeyCodec.format(secretKey: secretKey)) ?? "—" }
 
-    /// The 20-byte recovery code is shown as grouped Base32 (it is the KDF input for the recovery slot).
+    /// Formats the recovery code for display (canonical 24-char checksummed Base32 or legacy 32-char Base32).
     func format(recoveryCode: SecureBytes) -> String {
-        let chars = Base32.encode(recoveryCode.copyData())
-        return stride(from: 0, to: chars.count, by: 4).map { i in
-            let s = chars.index(chars.startIndex, offsetBy: i)
-            return String(chars[s..<(chars.index(s, offsetBy: 4, limitedBy: chars.endIndex) ?? chars.endIndex)])
-        }.joined(separator: "-")
+        SecretKeyCodec.formatRecoveryCodeForDisplay(recoveryCode)
+    }
+
+    /// Parses either a canonical 24-char checksummed recovery code or a legacy 32-char (20-byte) recovery code.
+    func parseRecoveryCode(_ text: String) throws -> SecureBytes {
+        try SecretKeyCodec.parseRecoveryCodeAny(text)
     }
 
     func currentSecretKey() async -> String? {
@@ -101,6 +102,10 @@ struct MPImportService: ImportService {
     let clock: any Clock
 
     func importFile(_ url: URL, in session: VaultSession) async throws -> ImportSummary {
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let size = attrs[.size] as? NSNumber, size.intValue > ImportLimits.maxFileBytes {
+            throw ImportError.tooLarge
+        }
         let data = try Data(contentsOf: url)
         let items = try ImportRegistry().parse(data: data, fileExtension: url.pathExtension.lowercased())
         var existing: [ExistingLogin] = []
@@ -148,6 +153,14 @@ struct SnapshotExportService: ExportService {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let name = BackupFileNaming.fileName(for: clock.now)
         return try await store.snapshot(to: dir.appendingPathComponent(name)).url
+    }
+
+    func cleanupExport(_ url: URL) {
+        let dir = url.deletingLastPathComponent().standardizedFileURL
+        let base = tmp.standardizedFileURL.path
+        guard dir.path.hasPrefix(base.hasSuffix("/") ? base : base + "/"),
+              dir.lastPathComponent.hasPrefix("export-") else { return }
+        try? FileManager.default.removeItem(at: dir)
     }
 }
 

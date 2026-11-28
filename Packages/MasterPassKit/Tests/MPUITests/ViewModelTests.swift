@@ -804,6 +804,39 @@ import MPOTP
         await s.wipe(confirmation: "删除")
         #expect(h.app.phase == .unlocked)
     }
+
+    @Test func revealSecretKeyAndExportRequireMasterPassword() async {
+        let h = Harness()
+        let ctx = await h.unlocked()
+
+        let rk = RecoveryKitModel(ctx: ctx)
+        #expect(!(await rk.reveal(password: "wrong")))
+        #expect(rk.secretKey == nil)
+        #expect(await rk.reveal(password: "password123"))
+        #expect(rk.secretKey == "SK")
+
+        let s = SettingsModel(ctx: ctx)
+        #expect(!(await s.exportDatabase(password: "wrong")))
+        #expect(s.exportURL == nil)
+        #expect(await s.exportDatabase(password: "password123"))
+        let url = s.exportURL
+        #expect(url != nil)
+        s.clearExport()
+        #expect(s.exportURL == nil)
+        #expect(h.exporter.cleaned == [url!])
+    }
+
+    @Test func unlockWithRecoveryCode() async {
+        let h = Harness()
+        _ = await h.unlocked()
+        let code = h.app.pendingKit!.recoveryCode
+        await h.app.lock()
+        #expect(h.app.phase == .locked)
+        #expect(!(await h.app.unlock(recoveryCode: "001122")))
+        #expect(h.app.phase == .locked)
+        #expect(await h.app.unlock(recoveryCode: code))
+        #expect(h.app.phase == .unlocked)
+    }
 }
 
 @MainActor

@@ -27,7 +27,8 @@ public struct SecureEnclaveBiometricSlot: BiometricSlot {
         let priv = try createKey()
         guard let pub = SecKeyCopyPublicKey(priv) else { throw .crypto }
         var cfErr: Unmanaged<CFError>?
-        let plain = vaultKey.copyData()
+        var plain = vaultKey.copyData()
+        defer { plain.resetBytes(in: 0..<plain.count) }
         guard let ct = SecKeyCreateEncryptedData(pub, Self.algorithm, plain as CFData, &cfErr) as Data? else {
             throw .crypto
         }

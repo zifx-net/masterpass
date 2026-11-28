@@ -38,12 +38,25 @@ public final class SettingsModel {
 
     public func lockNow() async { await ctx.app?.lock(reason: .manual) }
 
-    public func exportDatabase() async {
+    /// Verifies the master password before creating a local encrypted snapshot for export.
+    @discardableResult
+    public func exportDatabase(password: String) async -> Bool {
+        guard !password.isEmpty else { return false }
         exporting = true; defer { exporting = false }
-        do { exportURL = try await ctx.env.services.exporter.exportDatabase() } catch { ctx.hud.error(error) }
+        do {
+            try await ctx.env.lock.verifyMasterPassword(SecureBytes(utf8: password))
+            exportURL = try await ctx.env.services.exporter.exportDatabase()
+            return true
+        } catch {
+            ctx.hud.error(error)
+            return false
+        }
     }
 
-    public func clearExport() { exportURL = nil }
+    public func clearExport() {
+        if let url = exportURL { ctx.env.services.exporter.cleanupExport(url) }
+        exportURL = nil
+    }
 
     /// F-7: requires typing 抹掉 (localized, matching the `TypeToConfirm` prompt).
     public func wipe(confirmation: String) async {
@@ -128,11 +141,18 @@ public final class RecoveryKitModel {
 
     public init(ctx: VaultContext) { self.ctx = ctx }
 
-    public func reveal() async {
-        guard await ctx.env.confirmPresence(L("查看应急恢复包")) else {
-            ctx.hud.error(L("验证失败")); return
+    /// Verifies the master password before revealing the current Secret Key (prevents device-passcode fallback).
+    @discardableResult
+    public func reveal(password: String) async -> Bool {
+        guard !password.isEmpty else { return false }
+        do {
+            try await ctx.env.lock.verifyMasterPassword(SecureBytes(utf8: password))
+            secretKey = await ctx.env.services.recoveryKit.currentSecretKey()
+            return secretKey != nil
+        } catch {
+            ctx.hud.error(error)
+            return false
         }
-        secretKey = await ctx.env.services.recoveryKit.currentSecretKey()
     }
 
     public func regenerate(password: String) async {
@@ -164,9 +184,15 @@ public final class ChangePasswordModel {
     public func submit() async -> Bool {
         guard new.count >= 8 else { errorMessage = L("新密码至少 8 个字符"); return false }
         guard new == confirm else { errorMessage = L("两次输入的密码不一致"); return false }
+        let oldSecret = SecureBytes(utf8: old)
+        let newSecret = SecureBytes(utf8: new)
+        old = ""
         busy = true; defer { busy = false }
         do {
-            try await ctx.env.lock.changeMasterPassword(old: SecureBytes(utf8: old), new: SecureBytes(utf8: new))
+            try await ctx.env.lock.changeMasterPassword(old: oldSecret, new: newSecret)
+            new = ""
+            confirm = ""
+            errorMessage = nil
             ctx.hud.show(L("已更改主密码"))
             return true
         } catch {

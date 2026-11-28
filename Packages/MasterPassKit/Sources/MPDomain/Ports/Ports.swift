@@ -22,6 +22,14 @@ public protocol KeyRing: AnyObject, Sendable {
 }
 
 public struct KDFParams: Sendable, Equatable, Codable {
+    public static let minMemoryKiB = 8
+    /// 512 MiB cap prevents malicious/corrupt backup headers from triggering OOM DoS during KDF.
+    public static let maxMemoryKiB = 512_000
+    public static let minIterations = 1
+    public static let maxIterations = 20
+    public static let minParallelism = 1
+    public static let maxParallelism = 8
+
     public var algorithm: String
     public var memoryKiB: Int
     public var iterations: Int
@@ -32,6 +40,13 @@ public struct KDFParams: Sendable, Equatable, Codable {
     public static let standard = KDFParams()
     /// Cheap parameters for unit tests only.
     public static let testing = KDFParams(memoryKiB: 8_192, iterations: 1)
+
+    /// `true` when memory, iterations, and parallelism are within safe, DoS-resistant bounds.
+    public var isWithinBounds: Bool {
+        (Self.minMemoryKiB...Self.maxMemoryKiB).contains(memoryKiB)
+            && (Self.minIterations...Self.maxIterations).contains(iterations)
+            && (Self.minParallelism...Self.maxParallelism).contains(parallelism)
+    }
 }
 
 /// Key derivation and wrapping primitives (Argon2id, HKDF, AES-GCM). Implemented by `MPCrypto.VaultCryptoService`.
@@ -43,6 +58,12 @@ public protocol VaultCrypto: Sendable {
     func unwrap(_ box: SealedBox, with kek: SecureBytes) throws(VaultError) -> SecureBytes
     /// HMAC-SHA256(secretKey, "sk-id") first 8 bytes.
     func secretKeyID(_ secretKey: SecureBytes) -> Data
+    /// Generates a fresh recovery-code KDF input (canonical checksummed Base32 UTF-8 in production).
+    func makeRecoveryCode() -> SecureBytes
+}
+
+public extension VaultCrypto {
+    func makeRecoveryCode() -> SecureBytes { randomBytes(20) }
 }
 
 // MARK: - Session
@@ -168,6 +189,29 @@ public protocol SecretKeyStore: Sendable {
     func load(id: Data) throws(VaultError) -> SecureBytes?
     func delete(id: Data) throws(VaultError)
     func deleteAll() throws(VaultError)
+}
+
+/// Persisted unlock failure throttle state so app restarts and wall-clock jumps cannot bypass backoff.
+public struct UnlockThrottleState: Sendable, Equatable, Codable {
+    public var failedAttempts: Int
+    public var lastFailure: Date?
+    public var uptimeAtFailure: TimeInterval?
+    public var delaySeconds: TimeInterval
+
+    public init(failedAttempts: Int = 0, lastFailure: Date? = nil,
+                uptimeAtFailure: TimeInterval? = nil, delaySeconds: TimeInterval = 0) {
+        self.failedAttempts = failedAttempts
+        self.lastFailure = lastFailure
+        self.uptimeAtFailure = uptimeAtFailure
+        self.delaySeconds = delaySeconds
+    }
+}
+
+/// Persistent storage for unlock throttle state (Keychain in production).
+public protocol UnlockThrottleStore: Sendable {
+    func load() throws(VaultError) -> UnlockThrottleState
+    func save(_ state: UnlockThrottleState) throws(VaultError)
+    func clear() throws(VaultError)
 }
 
 /// Face ID slot: VK wrapped by a Secure Enclave key (TECH §2.3).

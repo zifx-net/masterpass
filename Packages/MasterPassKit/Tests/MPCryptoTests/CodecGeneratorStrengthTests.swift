@@ -64,6 +64,13 @@ struct SecretKeyCodecTests {
         #expect(throws: VaultError.invalidInput) { try SecretKeyCodec.parseRecoveryCode(String(chars)) }
         #expect(throws: VaultError.invalidInput) { try SecretKeyCodec.parseRecoveryCode("ABCD") }
         #expect(throws: VaultError.invalidInput) { try SecretKeyCodec.formatRecoveryCode(entropy: SecureBytes(count: 3)) }
+
+        // Legacy v1.0.x 20-byte (32-char Base32) recovery code compatibility
+        let legacyRaw = SecureBytes(copying: (0..<20).map { UInt8($0 * 7) })
+        let legacyDisplay = SecretKeyCodec.formatRecoveryCodeForDisplay(legacyRaw)
+        #expect(legacyDisplay.split(separator: "-").count == 8)
+        let legacyParsed = try SecretKeyCodec.parseRecoveryCodeAny(legacyDisplay.lowercased())
+        #expect(legacyParsed.constantTimeEquals(legacyRaw))
     }
 }
 

@@ -1799,6 +1799,35 @@
         }
       }
     },
+    "使用恢复码解锁" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock with Recovery Code"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リカバリーコードでロック解除"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "복구 코드로 잠금 해제"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用恢復碼解鎖"
+          }
+        }
+      }
+    },
     "保存位置" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6555,6 +6584,35 @@
         }
       }
     },
+    "拷贝 Secret Key" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Secret Key"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secret Key をコピー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secret Key 복사"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷貝 Secret Key"
+          }
+        }
+      }
+    },
     "拷贝地址" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6609,6 +6667,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷貝密碼"
+          }
+        }
+      }
+    },
+    "拷贝恢复码" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Recovery Code"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リカバリーコードをコピー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "복구 코드 복사"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷貝恢復碼"
           }
         }
       }
@@ -7015,6 +7102,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "放棄更改？"
+          }
+        }
+      }
+    },
+    "敏感信息可能已保存到系统相册（并可能同步到 iCloud 照片），请及时清理。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sensitive information may have been saved to Photos (and synced to iCloud Photos). Please delete it promptly."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "機密情報が写真アプリに保存され、iCloud 写真に同期された可能性があります。速やかに削除してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "민감한 정보가 사진 앱에 저장되고 iCloud 사진에 동기화되었을 수 있습니다. 즉시 삭제해 주세요."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "敏感資訊可能已儲存至系統相簿（並可能同步至 iCloud 照片），請及時清理。"
           }
         }
       }
@@ -8556,6 +8672,35 @@
         }
       }
     },
+    "检测到截屏" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot Detected"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショットを検出しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크린샷이 감지되었습니다"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "偵測到截圖"
+          }
+        }
+      }
+    },
     "欢迎使用 MasterPass" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -9596,6 +9741,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "直接標記為已備份"
+          }
+        }
+      }
+    },
+    "知道了" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Got It"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "了解"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "확인"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "知道了"
           }
         }
       }
@@ -11456,6 +11630,35 @@
         }
       }
     },
+    "输入主密码以导出数据库" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter Master Password to Export Database"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "データベースを書き出すにはマスターパスワードを入力"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "데이터베이스를 내보내려면 마스터 비밀번호 입력"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸入主密碼以匯出資料庫"
+          }
+        }
+      }
+    },
     "输入主密码以开启 Face ID" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -11485,6 +11688,64 @@
         }
       }
     },
+    "输入主密码以显示" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter Master Password to Reveal"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マスターパスワードを入力して表示"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마스터 비밀번호를 입력하여 표시"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸入主密碼以顯示"
+          }
+        }
+      }
+    },
+    "输入主密码以查看 Secret Key" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter Master Password to View Secret Key"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secret Key を表示するにはマスターパスワードを入力"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secret Key를 보려면 마스터 비밀번호 입력"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸入主密碼以檢視 Secret Key"
+          }
+        }
+      }
+    },
     "输入主密码以解锁" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -11510,6 +11771,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "輸入主密碼以解鎖"
+          }
+        }
+      }
+    },
+    "输入应急恢复包上的恢复码即可解锁保险库，无需主密码或 Secret Key。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the recovery code from your Emergency Kit to unlock your vault without your master password or Secret Key."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "緊急リカバリーキットのリカバリーコードを入力すると、マスターパスワードや Secret Key なしで保管庫をロック解除できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비상 복구 키트의 복구 코드를 입력하면 마스터 비밀번호나 Secret Key 없이 보관함 잠금을 해제할 수 있습니다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸入應急恢復包上的恢復碼即可解鎖保險庫，無需主密碼或 Secret Key。"
           }
         }
       }

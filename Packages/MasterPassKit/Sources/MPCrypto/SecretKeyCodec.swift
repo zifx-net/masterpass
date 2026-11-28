@@ -19,7 +19,8 @@ public enum SecretKeyCodec {
     /// Formats a 16-byte Secret Key. Throws `.invalidInput` for any other length.
     public static func format(secretKey: SecureBytes) throws(VaultError) -> String {
         guard secretKey.count == secretKeyLength else { throw .invalidInput }
-        let bytes = secretKey.withBytes { Array($0) }
+        var bytes = secretKey.withBytes { Array($0) }
+        defer { for i in bytes.indices { bytes[i] = 0 } }
         let body = Base32.encode(bytes)                     // 26 chars, last 2 bits zero
         let check = checksumBits(bytes, bits: 10)
         let chars = body + Base32.encodeValue(check, chars: 2)
@@ -33,9 +34,10 @@ public enum SecretKeyCodec {
         chars.removeFirst(version.count)
         guard chars.count == 28 else { throw .invalidInput }
         let body = String(chars.prefix(26)), check = String(chars.suffix(2))
-        guard let bytes = Base32.decode(body, byteCount: secretKeyLength),
+        guard var bytes = Base32.decode(body, byteCount: secretKeyLength),
               let checkValue = Base32.decodeValue(check),
               checkValue == checksumBits(bytes, bits: 10) else { throw .invalidInput }
+        defer { for i in bytes.indices { bytes[i] = 0 } }
         return SecureBytes(copying: bytes)
     }
 
@@ -45,6 +47,7 @@ public enum SecretKeyCodec {
     public static func formatRecoveryCode(entropy: SecureBytes) throws(VaultError) -> String {
         guard entropy.count == recoveryEntropyLength else { throw .invalidInput }
         var bytes = entropy.withBytes { Array($0) }
+        defer { for i in bytes.indices { bytes[i] = 0 } }
         bytes.append(UInt8(checksumBits(bytes, bits: 8)))
         return group(Base32.encode(bytes), size: 4)
     }
@@ -56,14 +59,44 @@ public enum SecretKeyCodec {
         return (try? formatRecoveryCode(entropy: entropy)) ?? ""
     }
 
+    /// Formats a recovery code `SecureBytes` for display:
+    /// - 24-char canonical normalized ASCII (from `VaultCryptoService.makeRecoveryCode()`) → grouped `XXXX-...`
+    /// - 14-byte raw entropy → checksummed 24-char Base32
+    /// - 20-byte legacy raw recovery code (v1.0.0/v1.0.1) → 32-char Base32 grouped by 4
+    public static func formatRecoveryCodeForDisplay(_ code: SecureBytes) -> String {
+        if code.count == 24, let ascii = code.utf8String(),
+           (try? parseRecoveryCode(ascii)) != nil {
+            return group(normalize(ascii), size: 4)
+        }
+        if code.count == recoveryEntropyLength, let formatted = try? formatRecoveryCode(entropy: code) {
+            return formatted
+        }
+        var raw = code.withBytes { Array($0) }
+        defer { for i in raw.indices { raw[i] = 0 } }
+        return group(Base32.encode(raw), size: 4)
+    }
+
     /// Parses a recovery code back to its normalized form (24 chars, no dashes), validating the checksum.
     /// The normalized string is what gets fed to Argon2id, so formatting differences don't matter.
     public static func parseRecoveryCode(_ text: String) throws(VaultError) -> SecureBytes {
         let chars = normalize(text)
-        guard chars.count == 24, let bytes = Base32.decode(chars, byteCount: 15) else { throw .invalidInput }
-        let entropy = Array(bytes.prefix(recoveryEntropyLength))
+        guard chars.count == 24, var bytes = Base32.decode(chars, byteCount: 15) else { throw .invalidInput }
+        defer { for i in bytes.indices { bytes[i] = 0 } }
+        var entropy = Array(bytes.prefix(recoveryEntropyLength))
+        defer { for i in entropy.indices { entropy[i] = 0 } }
         guard UInt8(checksumBits(entropy, bits: 8)) == bytes[14] else { throw .invalidInput }
         return SecureBytes(utf8: chars)
+    }
+
+    /// Parses either a canonical 24-char checksummed recovery code or a legacy 32-char (20-byte) recovery code.
+    public static func parseRecoveryCodeAny(_ text: String) throws(VaultError) -> SecureBytes {
+        let chars = normalize(text)
+        if chars.count == 24 { return try parseRecoveryCode(chars) }
+        if chars.count == 32, var legacy = Base32.decode(chars, byteCount: 20) {
+            defer { for i in legacy.indices { legacy[i] = 0 } }
+            return SecureBytes(copying: legacy)
+        }
+        throw .invalidInput
     }
 
     // MARK: Helpers

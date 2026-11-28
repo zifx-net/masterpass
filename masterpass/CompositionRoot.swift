@@ -37,8 +37,11 @@ enum CompositionRoot {
         let meta = StackMetaStore(stack: stack)
         let backupLog = StackBackupLogStore(stack: stack)
 
+        let throttleStore = KeychainUnlockThrottleStore(store: keychain)
         let lock = LockController(keys: KeyVault(), crypto: crypto, meta: meta, secretKeys: secretKeys,
                                   biometrics: biometrics, events: events, clock: clock,
+                                  throttleStore: throttleStore,
+                                  uptime: { ProcessInfo.processInfo.systemUptime },
                                   deleteDatabase: { await stack.deleteFiles() })
 
         let restoreVault = RestoreVault(

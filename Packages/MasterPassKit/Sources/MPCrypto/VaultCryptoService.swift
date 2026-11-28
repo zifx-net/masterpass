@@ -22,13 +22,14 @@ public struct VaultCryptoService: VaultCrypto {
     public func deriveKEK(password: SecureBytes, secretKey: SecureBytes?, salt: Data,
                           params: KDFParams) async throws(VaultError) -> SecureBytes {
         guard params.algorithm == "argon2id" else { throw .integrity(.unsupportedVersion) }
-        guard salt.count == 16, params.iterations >= 1, params.memoryKiB >= 8 else { throw .invalidInput }
+        guard salt.count == 16, params.isWithinBounds else { throw .invalidInput }
         let result = await Task.detached(priority: .userInitiated) {
             Self.argon2id(password: password, salt: salt, params: params)
         }.value
         guard let stretched = result else { throw .crypto }
         let ikm = stretched.withBytes { SymmetricKey(data: $0) }
-        let hkdfSalt = secretKey?.copyData() ?? Data()
+        var hkdfSalt = secretKey?.copyData() ?? Data()
+        defer { hkdfSalt.resetBytes(in: 0..<hkdfSalt.count) }
         let kek = HKDF<SHA256>.deriveKey(inputKeyMaterial: ikm, salt: hkdfSalt,
                                          info: Data("mpdb-kek".utf8), outputByteCount: 32)
         return kek.withUnsafeBytes { SecureBytes(copying: $0) }
@@ -49,6 +50,13 @@ public struct VaultCryptoService: VaultCrypto {
     public func secretKeyID(_ secretKey: SecureBytes) -> Data {
         let key = secretKey.withBytes { SymmetricKey(data: $0) }
         return Data(HMAC<SHA256>.authenticationCode(for: Data("sk-id".utf8), using: key)).prefix(8)
+    }
+
+    /// Generates a canonical 24-char checksummed Base32 recovery code as normalized UTF-8 `SecureBytes`.
+    public func makeRecoveryCode() -> SecureBytes {
+        let formatted = SecretKeyCodec.generateRecoveryCode(using: self)
+        let normalized = SecretKeyCodec.normalize(formatted)
+        return SecureBytes(utf8: normalized)
     }
 
     // MARK: Private

@@ -21,10 +21,25 @@ public struct VaultPaths: Sendable, Equatable {
     /// Present while the app runs; found at launch ⇒ the previous run ended abnormally.
     public var runningMarker: URL { root.appendingPathComponent("running.marker") }
 
-    /// Creates `root` and `tmp/` if missing.
+    /// Creates `root` and `tmp/` if missing, excludes `root` from iCloud/iTunes device backups,
+    /// and applies iOS file protection to the vault directories.
     public func createDirectories() throws(VaultError) {
         try mapStorage {
             try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        }
+        try Self.excludeFromBackup(root)
+        try VaultDatabase.protectDirectory(root)
+        try VaultDatabase.protectDirectory(tmp)
+    }
+
+    /// Marks `url` as excluded from iCloud / Finder / iTunes device backups so offline vaults
+    /// are never silently uploaded by OS-level backups.
+    public static func excludeFromBackup(_ url: URL) throws(VaultError) {
+        try mapStorage {
+            var target = url
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try target.setResourceValues(values)
         }
     }
 }
@@ -92,6 +107,22 @@ public final class VaultDatabase: Sendable {
     }
 
     static func protectFile(_ url: URL) throws(VaultError) {
+        #if os(iOS)
+        let fm = FileManager.default
+        let attrs: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+        try mapStorage {
+            try fm.setAttributes(attrs, ofItemAtPath: url.path)
+            for suffix in ["-wal", "-shm"] {
+                let sibling = url.path + suffix
+                if fm.fileExists(atPath: sibling) {
+                    try? fm.setAttributes(attrs, ofItemAtPath: sibling)
+                }
+            }
+        }
+        #endif
+    }
+
+    static func protectDirectory(_ url: URL) throws(VaultError) {
         #if os(iOS)
         try mapStorage {
             try FileManager.default.setAttributes(

@@ -21,12 +21,15 @@ struct KeychainStoreTests {
     }
 
     @Test func secretKeys() throws {
-        let (s, sks, _) = stores()
+        let client = InMemoryKeychainClient()
+        let s = KeychainStore(client: client)
+        let sks = KeychainSecretKeyStore(store: s)
         let id = Data([0xde, 0xad, 0xbe, 0xef, 0, 1, 2, 3])
         #expect(KeychainSecretKeyStore.account(id) == "vault.secret_key.deadbeef00010203")
         #expect(try sks.load(id: id) == nil)
         let sk = SecureBytes(copying: [UInt8](repeating: 5, count: 16))
         try sks.save(sk, id: id)
+        #expect(client.accessibility(service: s.service, account: KeychainSecretKeyStore.account(id)) == .whenUnlockedThisDeviceOnly)
         try sks.save(sk, id: Data([1]))
         try s.set(Data([9]), for: "backup.target")
         #expect(try sks.load(id: id)?.constantTimeEquals(sk) == true)
@@ -34,6 +37,20 @@ struct KeychainStoreTests {
         #expect(try sks.load(id: id) == nil)
         try sks.deleteAll()
         #expect(try s.accounts() == ["backup.target"])
+    }
+
+    @Test func unlockThrottleStore() throws {
+        let client = InMemoryKeychainClient()
+        let s = KeychainStore(client: client)
+        let throttle = KeychainUnlockThrottleStore(store: s)
+        #expect(try throttle.load() == UnlockThrottleState())
+        let state = UnlockThrottleState(failedAttempts: 5, lastFailure: Date(timeIntervalSince1970: 1_700_000_000),
+                                        uptimeAtFailure: 120, delaySeconds: 30)
+        try throttle.save(state)
+        #expect(client.accessibility(service: s.service, account: KeychainUnlockThrottleStore.account) == .whenUnlockedThisDeviceOnly)
+        #expect(try throttle.load() == state)
+        try throttle.clear()
+        #expect(try throttle.load() == UnlockThrottleState())
     }
 
     @Test func backupConfig() throws {

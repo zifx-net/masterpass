@@ -48,6 +48,26 @@ struct VaultCryptoServiceTests {
         await #expect(throws: VaultError.invalidInput) {
             try await svc.deriveKEK(password: pw, secretKey: nil, salt: salt, params: KDFParams(memoryKiB: 1, iterations: 1))
         }
+        await #expect(throws: VaultError.invalidInput) {
+            try await svc.deriveKEK(password: pw, secretKey: nil, salt: salt,
+                                    params: KDFParams(memoryKiB: KDFParams.maxMemoryKiB + 1, iterations: 1))
+        }
+        await #expect(throws: VaultError.invalidInput) {
+            try await svc.deriveKEK(password: pw, secretKey: nil, salt: salt,
+                                    params: KDFParams(memoryKiB: 8_192, iterations: KDFParams.maxIterations + 1))
+        }
+        await #expect(throws: VaultError.invalidInput) {
+            try await svc.deriveKEK(password: pw, secretKey: nil, salt: salt,
+                                    params: KDFParams(memoryKiB: 8_192, iterations: 1, parallelism: KDFParams.maxParallelism + 1))
+        }
+    }
+
+    @Test func makeRecoveryCodeRoundTrip() throws {
+        let code = svc.makeRecoveryCode()
+        let display = SecretKeyCodec.formatRecoveryCodeForDisplay(code)
+        #expect(display.split(separator: "-").count == 6)
+        let parsed = try SecretKeyCodec.parseRecoveryCodeAny(display.lowercased().replacingOccurrences(of: "-", with: " "))
+        #expect(parsed.constantTimeEquals(code))
     }
 
     @Test func wrapUnwrap() throws {

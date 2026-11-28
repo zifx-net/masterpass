@@ -228,6 +228,71 @@ struct LockHarness {
         #expect(!h.bio.hasSlot)
         #expect(h.dbDeleted.value)
     }
+
+    @Test func persistentThrottleSurvivesRestartAndClockJump() async throws {
+        final class MemThrottle: UnlockThrottleStore, @unchecked Sendable {
+            private let lock = NSLock()
+            private var state = UnlockThrottleState()
+            func load() throws(VaultError) -> UnlockThrottleState { lock.withLock { state } }
+            func save(_ s: UnlockThrottleState) throws(VaultError) { lock.withLock { state = s } }
+            func clear() throws(VaultError) { lock.withLock { state = UnlockThrottleState() } }
+        }
+        final class FakeUptime: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value: TimeInterval = 1_000
+            func now() -> TimeInterval { lock.withLock { value } }
+            func advance(_ dt: TimeInterval) { lock.withLock { value += dt } }
+        }
+
+        let keys = FakeKeyRing()
+        let crypto = FakeVaultCrypto()
+        let meta = FakeMetaStore()
+        let sks = FakeSecretKeyStore(journal: Journal())
+        let events = EventBus()
+        let clock = FakeClock()
+        let throttle = MemThrottle()
+        let uptime = FakeUptime()
+
+        let c1 = LockController(keys: keys, crypto: crypto, meta: meta, secretKeys: sks, biometrics: nil,
+                                events: events, clock: clock, kdf: .testing, throttleStore: throttle,
+                                uptime: { uptime.now() }, deleteDatabase: {})
+        _ = try await c1.createVault(password: pw("right"))
+        await c1.lock(reason: .manual)
+        for _ in 0..<5 {
+            await #expect(throws: UnlockError.vault(.wrongCredential)) { _ = try await c1.unlock(password: pw("wrong")) }
+        }
+        #expect(await c1.throttleRemaining == 30)
+
+        // Simulate killing and restarting the app: new LockController loads persisted throttle state.
+        let c2 = LockController(keys: FakeKeyRing(), crypto: crypto, meta: meta, secretKeys: sks, biometrics: nil,
+                                events: events, clock: clock, kdf: .testing, throttleStore: throttle,
+                                uptime: { uptime.now() }, deleteDatabase: {})
+        #expect(await c2.failedAttempts == 5)
+        #expect(await c2.throttleRemaining == 30)
+
+        // Forward wall-clock jump alone cannot bypass monotonic uptime guard.
+        clock.advance(600)
+        #expect(await c2.throttleRemaining == 30)
+
+        // Advancing monotonic uptime clears the delay and successful unlock clears persisted state.
+        uptime.advance(30)
+        #expect(await c2.throttleRemaining == 0)
+        _ = try await c2.unlock(password: pw("right"))
+        #expect(try throttle.load() == UnlockThrottleState())
+    }
+
+    @Test func verifyMasterPassword() async throws {
+        let h = LockHarness()
+        _ = try await h.controller.createVault(password: pw("secret"))
+        try await h.controller.verifyMasterPassword(pw("secret"))
+        await #expect(throws: VaultError.wrongCredential) {
+            try await h.controller.verifyMasterPassword(pw("wrong"))
+        }
+        await h.controller.lock(reason: .manual)
+        await #expect(throws: VaultError.locked) {
+            try await h.controller.verifyMasterPassword(pw("secret"))
+        }
+    }
 }
 
 @Suite struct EventBusTests {

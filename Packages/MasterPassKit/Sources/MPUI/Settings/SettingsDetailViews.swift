@@ -5,8 +5,10 @@ import MPDomain
 
 struct RecoveryKitSettingsView: View {
     @State var model: RecoveryKitModel
-    @State private var askPassword = false
-    @State private var password = ""
+    @State private var askRevealPassword = false
+    @State private var revealPassword = ""
+    @State private var askRegeneratePassword = false
+    @State private var regeneratePassword = ""
 
     var body: some View {
         Form {
@@ -15,23 +17,35 @@ struct RecoveryKitSettingsView: View {
                     .font(.subheadline)
             }
             Section("Secret Key") {
-                if let sk = model.secretKey { BlurredSecret(text: sk) } else {
-                    Button("使用 Face ID 验证后显示") { Task { await model.reveal() } }
+                if let sk = model.secretKey {
+                    BlurredSecret(text: sk)
+                    Button { model.ctx.copy(sk, label: "Secret Key") } label: {
+                        Label("拷贝 Secret Key", systemImage: "doc.on.doc")
+                    }
+                } else {
+                    Button("输入主密码以显示") { askRevealPassword = true }
                 }
             }
             Section {
-                Button("重新生成应急恢复包", role: .destructive) { askPassword = true }
+                Button("重新生成应急恢复包", role: .destructive) { askRegeneratePassword = true }
             } footer: { Text("重新生成后，旧的 Secret Key 和恢复码立即失效。") }
         }
         .mpForm()
         .captureShield()
         .subpage("应急恢复包")
-        .alert("输入主密码", isPresented: $askPassword) {
-            SecureField("主密码", text: $password)
-            Button("取消", role: .cancel) { password = "" }
-            Button("重新生成", role: .destructive) { let p = password; password = ""; Task { await model.regenerate(password: p) } }
+        .alert("输入主密码以查看 Secret Key", isPresented: $askRevealPassword) {
+            SecureField("主密码", text: $revealPassword)
+            Button("取消", role: .cancel) { revealPassword = "" }
+            Button("显示") { let p = revealPassword; revealPassword = ""; Task { _ = await model.reveal(password: p) } }
         }
-        .sheet(item: Binding(get: { model.newKit }, set: { if $0 == nil { model.dismissKit() } })) { RecoveryKitView(kit: $0) }
+        .alert("输入主密码", isPresented: $askRegeneratePassword) {
+            SecureField("主密码", text: $regeneratePassword)
+            Button("取消", role: .cancel) { regeneratePassword = "" }
+            Button("重新生成", role: .destructive) { let p = regeneratePassword; regeneratePassword = ""; Task { await model.regenerate(password: p) } }
+        }
+        .sheet(item: Binding(get: { model.newKit }, set: { if $0 == nil { model.dismissKit() } })) {
+            RecoveryKitView(kit: $0) { text, label in model.ctx.copy(text, label: label) }
+        }
     }
 }
 

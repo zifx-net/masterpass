@@ -68,6 +68,25 @@ public final class AppModel {
         }
     }
 
+    /// Unlocks using the offline emergency recovery code (no Secret Key required).
+    @discardableResult
+    public func unlock(recoveryCode: String) async -> Bool {
+        let trimmed = recoveryCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        busy = true; defer { busy = false }
+        do {
+            let parsed = try env.services.recoveryKit.parseRecoveryCode(trimmed)
+            let session = try await env.lock.unlock(recoveryCode: parsed)
+            unlockMessage = nil
+            await didUnlock(session)
+            return true
+        } catch {
+            unlockMessage = ErrorPresenter.message(for: error)
+            hud.error(unlockMessage ?? "")
+            return false
+        }
+    }
+
     /// Whether the lock screen may show the Face ID prompt by itself (F-1: on app launch).
     /// Cleared by a manual lock (bug: "立即锁定" re-prompted and unlocked at once) and while the
     /// app is not active (bug: a prompt started in the background failed and showed an error).

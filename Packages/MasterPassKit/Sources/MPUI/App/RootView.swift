@@ -46,7 +46,9 @@ public struct RootView: View {
         case .unlocked:
             if let ctx = model.context {
                 MainTabView(ctx: ctx)
-                    .sheet(item: $model.pendingKit) { RecoveryKitView(kit: $0) }
+                    .sheet(item: $model.pendingKit) { kit in
+                        RecoveryKitView(kit: kit) { text, label in ctx.copy(text, label: label) }
+                    }
             }
         }
     }
@@ -63,6 +65,7 @@ public struct RootView: View {
 struct LockView: View {
     let model: AppModel
     @State private var password = ""
+    @State private var showRecoverySheet = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -92,10 +95,16 @@ struct LockView: View {
                 }
                 .tint(BrandTheme.accent)
             }
+            Button("使用恢复码解锁") { showRecoverySheet = true }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             Spacer(); Spacer()
         }
         .frame(maxWidth: .infinity)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .sheet(isPresented: $showRecoverySheet) {
+            RecoveryCodeUnlockSheet(model: model)
+        }
         .task {
             if model.biometricsAvailable { await model.lockScreenAppeared() }
             if model.phase == .locked && !model.biometricsAvailable { focused = true }
@@ -108,6 +117,53 @@ struct LockView: View {
         let pw = password
         password = ""
         Task { await model.unlock(password: pw) }
+    }
+}
+
+struct RecoveryCodeUnlockSheet: View {
+    let model: AppModel
+    @State private var code = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("XXXX-XXXX-XXXX-XXXX-XXXX-XXXX", text: $code)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .font(.system(.body, design: .monospaced))
+                } header: {
+                    Text("恢复码")
+                } footer: {
+                    Text("输入应急恢复包上的恢复码即可解锁保险库，无需主密码或 Secret Key。")
+                }
+                if let message = model.unlockMessage {
+                    Section { Text(message).font(.footnote).foregroundStyle(.red) }
+                }
+                Section {
+                    Button { submit() } label: {
+                        HStack { Text("使用恢复码解锁"); Spacer(); if model.busy { ProgressView() } }
+                    }
+                    .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.busy)
+                }
+            }
+            .mpForm()
+            .captureShield()
+            .navigationTitle("使用恢复码解锁").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { code = ""; dismiss() }.disabled(model.busy)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func submit() {
+        let entered = code
+        code = ""
+        Task { if await model.unlock(recoveryCode: entered) { dismiss() } }
     }
 }
 
@@ -140,7 +196,11 @@ struct OnboardingView: View {
                 }
                 Section {
                     Button {
-                        Task { await model.createVault(password: password, confirm: confirm) }
+                        let pw = password
+                        let cf = confirm
+                        password = ""
+                        confirm = ""
+                        Task { await model.createVault(password: pw, confirm: cf) }
                     } label: {
                         Group { if model.busy { ProgressView() } else { Text("创建保险库").bold() } }
                             .frame(maxWidth: .infinity)
@@ -189,8 +249,10 @@ struct OnboardingView: View {
 }
 
 /// Shows the Secret Key and recovery code once (F-6).
+/// Disables free text selection so copying always flows through `SystemClipboard` (`localOnly` + expiration).
 struct RecoveryKitView: View {
     let kit: RecoveryKitDisplay
+    var onCopy: (String, String) -> Void = { _, _ in }
     @Environment(\.dismiss) private var dismiss
     @State private var saved = false
 
@@ -202,10 +264,16 @@ struct RecoveryKitView: View {
                         .font(.subheadline)
                 }
                 Section("Secret Key") {
-                    Text(kit.secretKey).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    Text(kit.secretKey).font(.system(.body, design: .monospaced)).textSelection(.disabled)
+                    Button { onCopy(kit.secretKey, "Secret Key") } label: {
+                        Label("拷贝 Secret Key", systemImage: "doc.on.doc")
+                    }
                 }
                 Section("恢复码") {
-                    Text(kit.recoveryCode).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    Text(kit.recoveryCode).font(.system(.body, design: .monospaced)).textSelection(.disabled)
+                    Button { onCopy(kit.recoveryCode, L("恢复码")) } label: {
+                        Label("拷贝恢复码", systemImage: "doc.on.doc")
+                    }
                 }
                 Section {
                     Toggle("我已妥善保存", isOn: $saved)

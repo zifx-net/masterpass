@@ -2,18 +2,39 @@ import Foundation
 import MPDomain
 import Security
 
+/// Device-bound Keychain item accessibility levels (never synced to iCloud Keychain).
+public enum KeychainAccessibility: Sendable, Equatable {
+    /// Readable after first unlock until reboot (used for background-accessible non-secret metadata).
+    case afterFirstUnlockThisDeviceOnly
+    /// Readable only while the device is unlocked (used for Secret Key and unlock throttle state).
+    case whenUnlockedThisDeviceOnly
+
+    var secAttrValue: CFString {
+        switch self {
+        case .afterFirstUnlockThisDeviceOnly: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        case .whenUnlockedThisDeviceOnly: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        }
+    }
+}
+
 /// Minimal generic-password keychain surface, so store logic is testable without a real keychain.
 public protocol KeychainClient: Sendable {
     /// Returns the stored data, or `nil` when no item exists.
     func read(service: String, account: String) throws(VaultError) -> Data?
-    /// Inserts or replaces the item.
-    func write(_ data: Data, service: String, account: String) throws(VaultError)
+    /// Inserts or replaces the item with an explicit accessibility class.
+    func write(_ data: Data, service: String, account: String, accessibility: KeychainAccessibility) throws(VaultError)
     func remove(service: String, account: String) throws(VaultError)
     /// Accounts under `service` (used for prefix deletion).
     func accounts(service: String) throws(VaultError) -> [String]
 }
 
-/// `SecItem*`-backed client: data-protection keychain, `AfterFirstUnlockThisDeviceOnly`, optional access group.
+public extension KeychainClient {
+    func write(_ data: Data, service: String, account: String) throws(VaultError) {
+        try write(data, service: service, account: account, accessibility: .afterFirstUnlockThisDeviceOnly)
+    }
+}
+
+/// `SecItem*`-backed client: data-protection keychain, device-only accessibility, optional access group.
 public struct SystemKeychainClient: KeychainClient {
     public let accessGroup: String?
 
@@ -41,11 +62,12 @@ public struct SystemKeychainClient: KeychainClient {
         return out as? Data
     }
 
-    public func write(_ data: Data, service: String, account: String) throws(VaultError) {
+    public func write(_ data: Data, service: String, account: String,
+                      accessibility: KeychainAccessibility) throws(VaultError) {
         let q = base(service: service, account: account)
         let attrs: [String: Any] = [
             kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecAttrAccessible as String: accessibility.secAttrValue,
         ]
         var status = SecItemUpdate(q as CFDictionary, attrs as CFDictionary)
         if status == errSecItemNotFound {
@@ -75,15 +97,19 @@ public struct SystemKeychainClient: KeychainClient {
 /// In-memory client for tests and previews.
 public final class InMemoryKeychainClient: KeychainClient, @unchecked Sendable {
     private let lock = NSLock()
-    private var items: [String: [String: Data]] = [:]
+    private var items: [String: [String: (data: Data, accessibility: KeychainAccessibility)]] = [:]
 
     public init() {}
 
     public func read(service: String, account: String) throws(VaultError) -> Data? {
-        lock.withLock { items[service]?[account] }
+        lock.withLock { items[service]?[account]?.data }
     }
-    public func write(_ data: Data, service: String, account: String) throws(VaultError) {
-        lock.withLock { items[service, default: [:]][account] = data }
+    public func accessibility(service: String, account: String) -> KeychainAccessibility? {
+        lock.withLock { items[service]?[account]?.accessibility }
+    }
+    public func write(_ data: Data, service: String, account: String,
+                      accessibility: KeychainAccessibility) throws(VaultError) {
+        lock.withLock { items[service, default: [:]][account] = (data, accessibility) }
     }
     public func remove(service: String, account: String) throws(VaultError) {
         lock.withLock { _ = items[service]?.removeValue(forKey: account) }

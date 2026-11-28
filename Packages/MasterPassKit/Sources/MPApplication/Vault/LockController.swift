@@ -31,6 +31,8 @@ public actor LockController {
     /// Consecutive wrong-credential attempts since the last success.
     public private(set) var failedAttempts = 0
     private var lastFailure: Date?
+    private var uptimeAtFailure: TimeInterval?
+    private var delaySeconds: TimeInterval = 0
     /// Set when the Face ID slot was dropped; the next password unlock rebuilds it (TECH §6.4 rule 3).
     public private(set) var needsBiometricRebuild = false
 
@@ -39,6 +41,8 @@ public actor LockController {
     private let meta: any VaultMetaStore
     private let secretKeys: any SecretKeyStore
     private let biometrics: (any BiometricSlot)?
+    private let throttleStore: (any UnlockThrottleStore)?
+    private let uptime: (@Sendable () -> TimeInterval)?
     private let events: EventBus
     private let clock: any Clock
     private let kdf: KDFParams
@@ -47,10 +51,19 @@ public actor LockController {
     public init(keys: any KeyRing, crypto: any VaultCrypto, meta: any VaultMetaStore,
                 secretKeys: any SecretKeyStore, biometrics: (any BiometricSlot)?, events: EventBus,
                 clock: any Clock, kdf: KDFParams = .standard,
+                throttleStore: (any UnlockThrottleStore)? = nil,
+                uptime: (@Sendable () -> TimeInterval)? = nil,
                 deleteDatabase: @escaping @Sendable () async throws(VaultError) -> Void) {
         self.keys = keys; self.crypto = crypto; self.meta = meta; self.secretKeys = secretKeys
-        self.biometrics = biometrics; self.events = events; self.clock = clock; self.kdf = kdf
+        self.biometrics = biometrics; self.throttleStore = throttleStore; self.uptime = uptime
+        self.events = events; self.clock = clock; self.kdf = kdf
         self.deleteDatabase = deleteDatabase
+        if let saved = try? throttleStore?.load(), saved.failedAttempts > 0 {
+            self.failedAttempts = saved.failedAttempts
+            self.lastFailure = saved.lastFailure
+            self.uptimeAtFailure = saved.uptimeAtFailure
+            self.delaySeconds = saved.delaySeconds
+        }
     }
 
     /// Current session, if unlocked and still valid.
@@ -65,10 +78,23 @@ public actor LockController {
     }
 
     /// Seconds until another attempt is allowed; 0 when not throttled.
+    /// Combines wall-clock elapsed time with optional monotonic uptime to resist forward clock jumps.
     public var throttleRemaining: TimeInterval {
-        guard let lastFailure else { return 0 }
-        let wait = lastFailure.addingTimeInterval(UnlockThrottle.delay(afterFailures: failedAttempts))
-        return max(0, wait.timeIntervalSince(clock.now))
+        guard failedAttempts >= UnlockThrottle.freeAttempts else { return 0 }
+        let required = delaySeconds > 0 ? delaySeconds : UnlockThrottle.delay(afterFailures: failedAttempts)
+        var wallRemaining: TimeInterval = 0
+        if let lastFailure {
+            let elapsed = clock.now.timeIntervalSince(lastFailure)
+            wallRemaining = elapsed < 0 ? required : max(0, required - elapsed)
+        }
+        var monoRemaining: TimeInterval = 0
+        if let uptimeAtFailure, let uptime {
+            let nowUptime = uptime()
+            if nowUptime >= uptimeAtFailure {
+                monoRemaining = max(0, required - (nowUptime - uptimeAtFailure))
+            }
+        }
+        return max(wallRemaining, monoRemaining)
     }
 
     // MARK: - Create
@@ -83,7 +109,7 @@ public actor LockController {
         do throws(VaultError) {
             let vk = crypto.randomBytes(Self.vaultKeyLength)
             let kit = RecoveryKit(secretKey: crypto.randomBytes(Self.secretKeyLength),
-                                  recoveryCode: crypto.randomBytes(Self.recoveryCodeLength))
+                                  recoveryCode: crypto.makeRecoveryCode())
             let slots = try await makeSlots(vk: vk, password: password, kit: kit)
             let generation = try keys.install(vk)
             let header = VaultHeader(vaultID: VaultID(), createdAt: clock.now,
@@ -183,13 +209,20 @@ public actor LockController {
         let oldID = slot.secretKeyID
         let vk = try await unwrap(slot, password: password, secretKey: try loadSecretKey(oldID))
         let kit = RecoveryKit(secretKey: crypto.randomBytes(Self.secretKeyLength),
-                              recoveryCode: crypto.randomBytes(Self.recoveryCodeLength))
+                              recoveryCode: crypto.makeRecoveryCode())
         let slots = try await makeSlots(vk: vk, password: password, kit: kit)
         let newID = crypto.secretKeyID(kit.secretKey)
         try secretKeys.save(kit.secretKey, id: newID)
         try await meta.updateKeySlots(slots)
         if let oldID, oldID != newID { try secretKeys.delete(id: oldID) }
         return kit
+    }
+
+    /// Verifies `password` against the master key slot while unlocked (gates Secret Key reveal / export).
+    public func verifyMasterPassword(_ password: SecureBytes) async throws(VaultError) {
+        _ = try requireSession()
+        guard let slot = try await meta.keySlot(.master) else { throw .notInitialized }
+        _ = try await unwrap(slot, password: password, secretKey: try loadSecretKey(slot.secretKeyID))
     }
 
     /// Stores VK in the Face ID slot; the password is needed because VK never leaves the key ring.
@@ -214,8 +247,7 @@ public actor LockController {
         try secretKeys.deleteAll()
         try biometrics?.delete()
         try await deleteDatabase()
-        failedAttempts = 0
-        lastFailure = nil
+        clearThrottle()
     }
 
     // MARK: - Private
@@ -237,8 +269,7 @@ public actor LockController {
                 needsBiometricRebuild = false
             }
             let session = VaultSession(keys: keys, generation: generation, vaultID: header.vaultID)
-            failedAttempts = 0
-            lastFailure = nil
+            clearThrottle()
             await didUnlock(session)
             return session
         } catch {
@@ -246,9 +277,26 @@ public actor LockController {
             if error == .wrongCredential {
                 failedAttempts += 1
                 lastFailure = clock.now
+                delaySeconds = UnlockThrottle.delay(afterFailures: failedAttempts)
+                uptimeAtFailure = uptime?()
+                persistThrottle()
             }
             throw .vault(error)
         }
+    }
+
+    private func persistThrottle() {
+        let state = UnlockThrottleState(failedAttempts: failedAttempts, lastFailure: lastFailure,
+                                        uptimeAtFailure: uptimeAtFailure, delaySeconds: delaySeconds)
+        try? throttleStore?.save(state)
+    }
+
+    private func clearThrottle() {
+        failedAttempts = 0
+        lastFailure = nil
+        uptimeAtFailure = nil
+        delaySeconds = 0
+        try? throttleStore?.clear()
     }
 
     private func didUnlock(_ session: VaultSession) async {

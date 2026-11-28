@@ -123,11 +123,30 @@ final class TestRestore: RestoreService, @unchecked Sendable {
 struct NoImport: ImportService {
     func importFile(_ url: URL, in session: VaultSession) async throws -> ImportSummary { ImportSummary(inserted: 0, updated: 0) }
 }
-struct NoExport: ExportService { func exportDatabase() async throws -> URL { URL(fileURLWithPath: "/tmp/x.mpdb") } }
+final class TestExport: ExportService, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _cleaned: [URL] = []
+    var cleaned: [URL] { lock.withLock { _cleaned } }
+    func exportDatabase() async throws -> URL { URL(fileURLWithPath: "/tmp/export-test/x.mpdb") }
+    func cleanupExport(_ url: URL) { lock.withLock { _cleaned.append(url) } }
+}
 struct NoHooks: AppLifecycleHooks { func didEnterBackground() async {}; func willEnterForeground() async {} }
 struct HexKit: RecoveryKitService {
     func format(secretKey: SecureBytes) -> String { secretKey.copyData().map { String(format: "%02X", $0) }.joined() }
     func format(recoveryCode: SecureBytes) -> String { recoveryCode.copyData().map { String(format: "%02x", $0) }.joined() }
+    func parseRecoveryCode(_ text: String) throws -> SecureBytes {
+        let hex = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard hex.count % 2 == 0, !hex.isEmpty else { throw VaultError.invalidInput }
+        var bytes: [UInt8] = []
+        var i = hex.startIndex
+        while i < hex.endIndex {
+            let next = hex.index(i, offsetBy: 2)
+            guard let b = UInt8(hex[i..<next], radix: 16) else { throw VaultError.invalidInput }
+            bytes.append(b)
+            i = next
+        }
+        return SecureBytes(copying: bytes)
+    }
     func currentSecretKey() async -> String? { "SK" }
 }
 
@@ -189,6 +208,7 @@ struct Harness {
     let clipboard = TestClipboard()
     let backup = TestBackup()
     let restore = TestRestore()
+    let exporter = TestExport()
     let meta: TestMeta
     let biometrics: TestBiometrics?
     let env: AppEnvironment
@@ -203,7 +223,7 @@ struct Harness {
         let lock = LockController(keys: FakeKeyRing(), crypto: TestCrypto(), meta: meta, secretKeys: TestSecretKeys(),
                                   biometrics: bio, events: events, clock: clock, kdf: .testing, deleteDatabase: {})
         let services = AppEnvironment.Services(generator: TestGenerator(), strength: TestStrength(), clipboard: clipboard,
-                                               backup: backup, restore: restore, importer: NoImport(), exporter: NoExport(),
+                                               backup: backup, restore: restore, importer: NoImport(), exporter: exporter,
                                                walletKit: TestWalletKit(), recoveryKit: HexKit(), lifecycle: NoHooks())
         env = AppEnvironment(store: store, lock: lock, events: events, clock: clock, presence: TestPresence(allow: presence),
                              wallet: TestWalletServices(), services: services, biometricsAvailable: { faceID },

@@ -76,9 +76,10 @@ struct ItemRowView: View {
     }
 }
 
-/// Hides content while the screen is captured / recorded (F-3).
+/// Hides content while the screen is captured / recorded and warns if a screenshot is taken (F-3).
 struct CaptureShield: ViewModifier {
     @State private var captured = UIScreen.main.isCaptured
+    @State private var screenshotWarning = false
 
     func body(content: Content) -> some View {
         content
@@ -92,6 +93,14 @@ struct CaptureShield: ViewModifier {
             }
             .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
                 captured = UIScreen.main.isCaptured
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
+                screenshotWarning = true
+            }
+            .alert("检测到截屏", isPresented: $screenshotWarning) {
+                Button("知道了", role: .cancel) {}
+            } message: {
+                Text("敏感信息可能已保存到系统相册（并可能同步到 iCloud 照片），请及时清理。")
             }
     }
 }

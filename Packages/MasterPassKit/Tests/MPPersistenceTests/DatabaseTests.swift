@@ -26,6 +26,9 @@ extension PersistenceTests { @Suite struct DatabaseTests {
         await f.db.suspend()
         f.db.resume()
         #expect(try await f.db.quickCheck())
+
+        let excluded = try f.paths.root.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup
+        #expect(excluded == true)
     }
 
     @Test func reopenKeepsData() async throws {

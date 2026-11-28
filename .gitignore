@@ -53,8 +53,8 @@ AuthKey_*.p8
 ExportOptions*.plist
 .env
 .env.*
-secrets/
-signing/
+/secrets/
+/signing/
 
 # Swift Package Manager (keep Package.resolved tracked!)
 .build/

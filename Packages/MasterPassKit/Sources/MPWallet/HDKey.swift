@@ -14,7 +14,12 @@ public struct HDKey: Sendable {
 
     /// Master key from a BIP39/BIP32 seed (HMAC-SHA512 key "Bitcoin seed").
     public init(seed: SecureBytes) throws(WalletError) {
-        let i = seed.withBytes { Hashing.hmacSHA512(key: Data("Bitcoin seed".utf8), data: Data($0)) }
+        var i = seed.withBytes { buf -> Data in
+            var copy = Data(buf)
+            defer { copy.resetBytes(in: 0..<copy.count) }
+            return Hashing.hmacSHA512(key: Data("Bitcoin seed".utf8), data: copy)
+        }
+        defer { i.resetBytes(in: 0..<i.count) }
         guard (try? P256K.Signing.PrivateKey(dataRepresentation: i.prefix(32))) != nil else { throw .derivationFailed }
         self.init(privateKey: Data(i.prefix(32)), chainCode: Data(i.suffix(32)), depth: 0, parent: 0, child: 0)
     }
@@ -38,9 +43,13 @@ public struct HDKey: Sendable {
     /// CKDpriv; indices ≥ 0x80000000 are hardened.
     public func child(_ index: UInt32) throws(WalletError) -> HDKey {
         var data = index >= 0x8000_0000 ? Data([0]) + privateKey : publicKey
+        defer { data.resetBytes(in: 0..<data.count) }
         withUnsafeBytes(of: index.bigEndian) { data.append(contentsOf: $0) }
-        let i = Hashing.hmacSHA512(key: chainCode, data: data)
-        guard let key = try? Self.signingKey(privateKey).add([UInt8](i.prefix(32))) else { throw .derivationFailed }
+        var i = Hashing.hmacSHA512(key: chainCode, data: data)
+        defer { i.resetBytes(in: 0..<i.count) }
+        var tweak = [UInt8](i.prefix(32))
+        defer { for idx in tweak.indices { tweak[idx] = 0 } }
+        guard let key = try? Self.signingKey(privateKey).add(tweak) else { throw .derivationFailed }
         return HDKey(privateKey: key.dataRepresentation, chainCode: Data(i.suffix(32)),
                      depth: depth &+ 1, parent: fingerprint, child: index)
     }
@@ -80,7 +89,12 @@ public struct SLIP10Ed25519: Sendable {
 
     /// Master node from a seed (HMAC-SHA512 key "ed25519 seed").
     public init(seed: SecureBytes) {
-        let i = seed.withBytes { Hashing.hmacSHA512(key: Data("ed25519 seed".utf8), data: Data($0)) }
+        var i = seed.withBytes { buf -> Data in
+            var copy = Data(buf)
+            defer { copy.resetBytes(in: 0..<copy.count) }
+            return Hashing.hmacSHA512(key: Data("ed25519 seed".utf8), data: copy)
+        }
+        defer { i.resetBytes(in: 0..<i.count) }
         self.init(privateKey: Data(i.prefix(32)), chainCode: Data(i.suffix(32)))
     }
 
@@ -95,8 +109,10 @@ public struct SLIP10Ed25519: Sendable {
     public func child(_ index: UInt32) throws(WalletError) -> SLIP10Ed25519 {
         guard index >= 0x8000_0000 else { throw .unsupported }
         var data = Data([0]) + privateKey
+        defer { data.resetBytes(in: 0..<data.count) }
         withUnsafeBytes(of: index.bigEndian) { data.append(contentsOf: $0) }
-        let i = Hashing.hmacSHA512(key: chainCode, data: data)
+        var i = Hashing.hmacSHA512(key: chainCode, data: data)
+        defer { i.resetBytes(in: 0..<i.count) }
         return SLIP10Ed25519(privateKey: Data(i.prefix(32)), chainCode: Data(i.suffix(32)))
     }
 

@@ -60,6 +60,12 @@ public protocol ImportService: Sendable {
 public protocol ExportService: Sendable {
     /// Writes a consistent snapshot and returns its temporary URL.
     func exportDatabase() async throws -> URL
+    /// Removes temporary export artifacts once the share sheet is dismissed.
+    func cleanupExport(_ url: URL)
+}
+
+public extension ExportService {
+    func cleanupExport(_ url: URL) {}
 }
 
 /// BIP39 helpers and key export (implemented with MPWallet).
@@ -80,8 +86,18 @@ public protocol WalletKit: Sendable {
 public protocol RecoveryKitService: Sendable {
     func format(secretKey: SecureBytes) -> String
     func format(recoveryCode: SecureBytes) -> String
+    /// Parses a user-entered recovery code into the KDF input bytes (supports canonical 24-char and legacy 32-char).
+    func parseRecoveryCode(_ text: String) throws -> SecureBytes
     /// Current Secret Key in display form, read from the keychain.
     func currentSecretKey() async -> String?
+}
+
+public extension RecoveryKitService {
+    func parseRecoveryCode(_ text: String) throws -> SecureBytes {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw VaultError.invalidInput }
+        return SecureBytes(utf8: trimmed)
+    }
 }
 
 /// Scene hooks implemented by the App target (DB suspend / checkpoint).

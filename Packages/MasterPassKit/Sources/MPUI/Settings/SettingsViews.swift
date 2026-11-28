@@ -8,6 +8,8 @@ struct SettingsTab: View {
     @State private var model: SettingsModel
     @State private var faceIDPassword = ""
     @State private var askFaceIDPassword = false
+    @State private var exportPassword = ""
+    @State private var askExportPassword = false
     @State private var wipeConfirm = false
     @State private var language = AppLanguage.current()
     @State private var languageRestart = false
@@ -47,6 +49,11 @@ struct SettingsTab: View {
             SecureField("主密码", text: $faceIDPassword)
             Button("取消", role: .cancel) { faceIDPassword = "" }
             Button("开启") { let p = faceIDPassword; faceIDPassword = ""; Task { _ = await model.setFaceID(true, password: p) } }
+        }
+        .alert("输入主密码以导出数据库", isPresented: $askExportPassword) {
+            SecureField("主密码", text: $exportPassword)
+            Button("取消", role: .cancel) { exportPassword = "" }
+            Button("导出") { let p = exportPassword; exportPassword = ""; Task { _ = await model.exportDatabase(password: p) } }
         }
         .sheet(isPresented: $wipeConfirm) {
             TypeToConfirm(prompt: "输入“抹掉”以确认删除本机所有数据。此操作无法撤销。", expected: L("抹掉"), actionTitle: "抹掉本机数据") {
@@ -123,7 +130,7 @@ struct SettingsTab: View {
                 SettingsLabel("导入 / 从备份恢复", systemImage: "square.and.arrow.down.fill", color: .green)
             }
             Button {
-                Task { await model.exportDatabase() }
+                askExportPassword = true
             } label: {
                 HStack {
                     SettingsLabel("导出加密数据库", systemImage: "square.and.arrow.up.fill", color: .blue)
