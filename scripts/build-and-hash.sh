@@ -19,7 +19,7 @@
 #   - Uses CODE_SIGNING_ALLOWED=NO by default so anyone can reproduce locally
 #     without an Apple Developer certificate.
 #   - When --channel is omitted, the script auto-detects "beta" if the checked-out
-#     exact Git tag contains "-beta" or the current branch is "beta"; otherwise "release".
+#     exact Git tag contains "-beta"; otherwise "release".
 # ==============================================================================
 set -euo pipefail
 
@@ -42,7 +42,7 @@ Usage:
 Options:
   --channel <name>    Build channel: "release" (scheme masterpass / Release) or
                       "beta" (scheme masterpass-beta / BetaRelease).
-                      Default: auto-detected from exact git tag (-beta) or branch.
+                      Default: auto-detected from exact git tag (-beta).
   --verify-ipa <ipa>  Skip xcodebuild; extract IPA, strip signature, print Mach-O SHA-256
   --keep-injected     Keep injected HEAD commit/tag in BuildProvenance.swift after build
   --out <dir>         Fixed build output directory (default: /tmp/masterpass-repro-build[-beta])
@@ -155,14 +155,13 @@ cd "${REPO_ROOT}"
 COMMIT_SHORT="$(git rev-parse --short=12 HEAD)"
 COMMIT_FULL="$(git rev-parse HEAD)"
 EXACT_TAG="$(git describe --tags --exact-match 2>/dev/null || true)"
-CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 MACOS_VER="$(sw_vers -productVersion) ($(sw_vers -buildVersion))"
 XCODE_VER="$(xcodebuild -version | tr '\n' ' ' | sed 's/ $//')"
 SWIFT_VER="$(swift --version | head -n 1)"
 IOS_SDK_VER="$(xcrun --sdk iphoneos --show-sdk-version) ($(xcrun --sdk iphoneos --show-sdk-build-version))"
 
 if [[ -z "${CHANNEL}" ]]; then
-  if [[ "${EXACT_TAG}" == *"-beta"* || ( -z "${EXACT_TAG}" && "${CURRENT_BRANCH}" == "beta" ) ]]; then
+  if [[ "${EXACT_TAG}" == *"-beta"* ]]; then
     CHANNEL="beta"
   else
     CHANNEL="release"

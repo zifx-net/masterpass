@@ -2,13 +2,13 @@
 
 MasterPass supports two independent app channels from the same codebase via Xcode Build Configurations (`Debug` / `Release` for production, `BetaDebug` / `BetaRelease` for Beta):
 
-- **Production (`main` branch, scheme `masterpass`)**
+- **Production (scheme `masterpass`, tag `vX.Y.Z` on `main`)**
   - Bundle ID: `net.zifx.masterpass`
   - Display Name: `MasterPass`
   - `Info.plist`: extra Info.plist keys (`NSUbiquitousContainers` → `iCloud.net.zifx.masterpass` shown as `MasterPass`)
   - `masterpass.entitlements`: iCloud Drive (`CloudDocuments`) entitlement for `iCloud.net.zifx.masterpass`
 
-- **Beta (`beta` branch, scheme `masterpass-beta`)**
+- **Beta (scheme `masterpass-beta`, tag `vX.Y.Z-beta.N` on `main`)**
   - Bundle ID: `net.zifx.masterpass.beta`
   - Display Name: `MasterPass Beta`
   - `Info-Beta.plist`: extra Info.plist keys (`NSUbiquitousContainers` → `iCloud.net.zifx.masterpass.beta` shown as `MasterPass Beta`)
