@@ -193,28 +193,50 @@ public struct WebDAVConfig: Sendable, Equatable, Codable {
     public var username: String
     public var password: String
     public var filePath: String
-    public init(serverURL: URL, username: String, password: String, filePath: String = "/MasterPass/vault.mpdb") {
+    public init(serverURL: URL, username: String, password: String,
+                filePath: String = "/\(BackupFileNaming.defaultWebDAVFolder())/vault.mpdb") {
         self.serverURL = serverURL; self.username = username; self.password = password; self.filePath = filePath
     }
 }
 
 public struct ICloudConfig: Sendable, Equatable, Codable {
     public var fileName: String
-    public init(fileName: String = "MasterPass/vault.mpdb") { self.fileName = fileName }
+    public init(fileName: String = "\(BackupFileNaming.defaultICloudFolder())/vault.mpdb") { self.fileName = fileName }
 }
 
 /// Timestamped naming for new vault backups and manual exports so a new vault never overwrites an older backup.
 public enum BackupFileNaming {
+    /// Returns `true` when running inside the Beta app bundle (`net.zifx.masterpass.beta`).
+    public static func isBetaBundle(_ bundle: Bundle = .main) -> Bool {
+        bundle.bundleIdentifier == "net.zifx.masterpass.beta"
+    }
+
+    /// Folder name shown under iCloud Drive in the Files app (`MasterPass` or `MasterPass Beta`).
+    public static func defaultICloudFolder(for bundle: Bundle = .main) -> String {
+        guard let id = bundle.bundleIdentifier, id.hasPrefix("net.zifx.masterpass") else {
+            return "MasterPass"
+        }
+        if let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, !name.isEmpty {
+            return name
+        }
+        return id.hasSuffix(".beta") ? "MasterPass Beta" : "MasterPass"
+    }
+
+    /// Directory name for WebDAV backups (`MasterPass` or `MasterPass-Beta`, avoiding spaces in URL paths).
+    public static func defaultWebDAVFolder(for bundle: Bundle = .main) -> String {
+        isBetaBundle(bundle) ? "MasterPass-Beta" : "MasterPass"
+    }
+
     public static func fileName(for date: Date) -> String {
         "vault-\(Int64(date.timeIntervalSince1970)).mpdb"
     }
 
-    public static func defaultICloudPath(for date: Date) -> String {
-        "MasterPass/\(fileName(for: date))"
+    public static func defaultICloudPath(for date: Date, folder: String = defaultICloudFolder()) -> String {
+        "\(folder)/\(fileName(for: date))"
     }
 
-    public static func defaultWebDAVPath(for date: Date) -> String {
-        "/MasterPass/\(fileName(for: date))"
+    public static func defaultWebDAVPath(for date: Date, folder: String = defaultWebDAVFolder()) -> String {
+        "/\(folder)/\(fileName(for: date))"
     }
 }
 

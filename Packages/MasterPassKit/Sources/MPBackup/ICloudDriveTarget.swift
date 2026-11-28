@@ -13,14 +13,27 @@ public struct ICloudDriveTarget: BackupTarget {
         self.config = config; self.containerURL = containerURL
     }
 
+    /// Derives the ubiquity container identifier (`iCloud.<bundle id>`) for `bundleIdentifier`,
+    /// falling back to `iCloud.net.zifx.masterpass` outside an app bundle (e.g. unit tests).
+    public static func containerIdentifier(forBundleIdentifier bundleIdentifier: String?) -> String {
+        if let id = bundleIdentifier, id.hasPrefix("net.zifx.masterpass") {
+            return "iCloud.\(id)"
+        }
+        return "iCloud.net.zifx.masterpass"
+    }
+
     /// Ubiquity container declared in the app's entitlements (`iCloud.<bundle id>`).
-    public static let containerIdentifier = "iCloud.net.zifx.masterpass"
+    public static var containerIdentifier: String {
+        containerIdentifier(forBundleIdentifier: Bundle.main.bundleIdentifier)
+    }
 
     /// Production container lookup (blocking; call off the main thread).
-    /// Returns nil when the user is signed out of iCloud, iCloud Drive is off for this app,
-    /// or the build lacks the iCloud entitlement.
+    /// Passing `nil` resolves the first ubiquity container in the signed entitlements
+    /// (`iCloud.net.zifx.masterpass` for production, `iCloud.net.zifx.masterpass.beta` for Beta),
+    /// falling back to the bundle-derived identifier.
     public static let defaultContainer: @Sendable () -> URL? = {
-        FileManager.default.url(forUbiquityContainerIdentifier: containerIdentifier)
+        FileManager.default.url(forUbiquityContainerIdentifier: nil)
+            ?? FileManager.default.url(forUbiquityContainerIdentifier: containerIdentifier)
     }
 
     public func probe() async throws(BackupError) -> RemoteState {
@@ -50,12 +63,15 @@ public struct ICloudDriveTarget: BackupTarget {
     }
 
     /// Resolves a user-supplied iCloud path into `<container>/Documents/<relative>`, stripping a leading
-    /// `MasterPass/` prefix because the container's `Documents/` folder is already named `MasterPass` in Files.
+    /// `MasterPass/` or `MasterPass Beta/` prefix because the container's `Documents/` folder is already
+    /// named after the app in Files.
     static func resolveURL(root: URL, path: String) throws(BackupError) -> URL {
         let raw = path.trimmingCharacters(in: .whitespacesAndNewlines)
         var parts = raw.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
         guard !parts.isEmpty, !parts.contains("."), !parts.contains("..") else { throw .notConfigured }
-        if parts.first?.caseInsensitiveCompare("MasterPass") == .orderedSame {
+        if let first = parts.first,
+           first.caseInsensitiveCompare("MasterPass") == .orderedSame
+            || first.caseInsensitiveCompare("MasterPass Beta") == .orderedSame {
             parts.removeFirst()
         }
         guard !parts.isEmpty else { throw .notConfigured }

@@ -5,7 +5,7 @@
 #
 # Usage:
 #   1) Build reproducibly from source and compute the unsigned Mach-O SHA-256:
-#        ./scripts/build-and-hash.sh [--keep-injected] [--out <dir>]
+#        ./scripts/build-and-hash.sh [--channel release|beta] [--keep-injected] [--out <dir>]
 #
 #   2) Strip Apple's signature from an existing IPA and compute its Mach-O SHA-256:
 #        ./scripts/build-and-hash.sh --verify-ipa /path/to/MasterPass.ipa
@@ -18,34 +18,43 @@
 #     building, and hashes only the main Mach-O binary for independent verification.
 #   - Uses CODE_SIGNING_ALLOWED=NO by default so anyone can reproduce locally
 #     without an Apple Developer certificate.
+#   - When --channel is omitted, the script auto-detects "beta" if the checked-out
+#     exact Git tag contains "-beta" or the current branch is "beta"; otherwise "release".
 # ==============================================================================
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT="${REPO_ROOT}/masterpass.xcodeproj"
-SCHEME="masterpass"
 APP_NAME="masterpass"
 PROVENANCE_SWIFT="${REPO_ROOT}/Packages/MasterPassKit/Sources/MPUI/Settings/BuildProvenance.swift"
 
 VERIFY_IPA=""
 KEEP_INJECTED=0
-OUT_DIR="/tmp/masterpass-repro-build"
+CHANNEL=""
+OUT_DIR=""
 
 usage() {
   cat <<'EOF'
 Usage:
-  ./scripts/build-and-hash.sh [--keep-injected] [--out <dir>]
+  ./scripts/build-and-hash.sh [--channel release|beta] [--keep-injected] [--out <dir>]
   ./scripts/build-and-hash.sh --verify-ipa <path/to/MasterPass.ipa>
 
 Options:
+  --channel <name>    Build channel: "release" (scheme masterpass / Release) or
+                      "beta" (scheme masterpass-beta / BetaRelease).
+                      Default: auto-detected from exact git tag (-beta) or branch.
   --verify-ipa <ipa>  Skip xcodebuild; extract IPA, strip signature, print Mach-O SHA-256
   --keep-injected     Keep injected HEAD commit/tag in BuildProvenance.swift after build
-  --out <dir>         Fixed build output directory (default: /tmp/masterpass-repro-build)
+  --out <dir>         Fixed build output directory (default: /tmp/masterpass-repro-build[-beta])
 EOF
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --channel)
+      CHANNEL="${2:-}"
+      shift 2
+      ;;
     --verify-ipa)
       VERIFY_IPA="${2:-}"
       shift 2
@@ -146,10 +155,38 @@ cd "${REPO_ROOT}"
 COMMIT_SHORT="$(git rev-parse --short=12 HEAD)"
 COMMIT_FULL="$(git rev-parse HEAD)"
 EXACT_TAG="$(git describe --tags --exact-match 2>/dev/null || true)"
+CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 MACOS_VER="$(sw_vers -productVersion) ($(sw_vers -buildVersion))"
 XCODE_VER="$(xcodebuild -version | tr '\n' ' ' | sed 's/ $//')"
 SWIFT_VER="$(swift --version | head -n 1)"
 IOS_SDK_VER="$(xcrun --sdk iphoneos --show-sdk-version) ($(xcrun --sdk iphoneos --show-sdk-build-version))"
+
+if [[ -z "${CHANNEL}" ]]; then
+  if [[ "${EXACT_TAG}" == *"-beta"* || ( -z "${EXACT_TAG}" && "${CURRENT_BRANCH}" == "beta" ) ]]; then
+    CHANNEL="beta"
+  else
+    CHANNEL="release"
+  fi
+fi
+
+case "${CHANNEL}" in
+  release)
+    SCHEME="masterpass"
+    CONFIGURATION="Release"
+    BUNDLE_ID="net.zifx.masterpass"
+    OUT_DIR="${OUT_DIR:-/tmp/masterpass-repro-build}"
+    ;;
+  beta)
+    SCHEME="masterpass-beta"
+    CONFIGURATION="BetaRelease"
+    BUNDLE_ID="net.zifx.masterpass.beta"
+    OUT_DIR="${OUT_DIR:-/tmp/masterpass-repro-build-beta}"
+    ;;
+  *)
+    echo "❌ Invalid --channel: ${CHANNEL} (expected 'release' or 'beta')" >&2
+    exit 1
+    ;;
+esac
 
 # Back up BuildProvenance.swift and inject exact HEAD commit & tag
 BACKUP_PROVENANCE="$(mktemp /tmp/masterpass-provenance.XXXXXX)"
@@ -191,7 +228,7 @@ BUILD_CMD=(
   xcodebuild archive
   -project "${PROJECT}"
   -scheme "${SCHEME}"
-  -configuration Release
+  -configuration "${CONFIGURATION}"
   -destination "generic/platform=iOS"
   -archivePath "${ARCHIVE_PATH}"
   -derivedDataPath "${DERIVED_DATA}"
@@ -208,9 +245,11 @@ BUILD_CMD=(
 )
 
 echo "▶ Starting reproducible build..."
-echo "  Commit: ${COMMIT_FULL} (${COMMIT_SHORT})"
-echo "  Tag:    ${EXACT_TAG:-<none>}"
-echo "  Out:    ${OUT_DIR}"
+echo "  Channel:       ${CHANNEL} (${BUNDLE_ID})"
+echo "  Scheme/Config: ${SCHEME} / ${CONFIGURATION}"
+echo "  Commit:        ${COMMIT_FULL} (${COMMIT_SHORT})"
+echo "  Tag:           ${EXACT_TAG:-<none>}"
+echo "  Out:           ${OUT_DIR}"
 
 "${BUILD_CMD[@]}"
 
@@ -224,6 +263,8 @@ echo ""
 echo "=============================================================================="
 echo " MasterPass Reproducible Build Verification Summary (GitHub Release)"
 echo "=============================================================================="
+echo "Channel:     ${CHANNEL} (${BUNDLE_ID})"
+echo "Scheme:      ${SCHEME} (${CONFIGURATION})"
 echo "Git Tag:     ${EXACT_TAG:-<untagged>}"
 echo "Git Commit:  ${COMMIT_FULL} (${COMMIT_SHORT})"
 echo "macOS:       ${MACOS_VER}"

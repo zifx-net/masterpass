@@ -54,6 +54,10 @@ public struct ICloudBackupDiscovery: Sendable {
         return Array(byPath.values)
     }
 
+    static func containerDisplayName(for bundle: Bundle = .main) -> String {
+        BackupFileNaming.defaultICloudFolder(for: bundle)
+    }
+
     static func parseEntry(url: URL, docs: URL, keys: Set<URLResourceKey>) -> ICloudBackupFile? {
         let values = try? url.resourceValues(forKeys: keys)
         if values?.isDirectory == true { return nil }
@@ -78,7 +82,8 @@ public struct ICloudBackupDiscovery: Sendable {
         let status = values?.ubiquitousItemDownloadingStatus
         let downloaded = !isPlaceholder && (status == nil || status == .current || status == .downloaded)
         let bytes = isPlaceholder ? nil : values?.fileSize.map(Int64.init)
-        return ICloudBackupFile(displayPath: "MasterPass/\(rel)", url: logicalURL, bytes: bytes,
+        let prefix = containerDisplayName()
+        return ICloudBackupFile(displayPath: "\(prefix)/\(rel)", url: logicalURL, bytes: bytes,
                                 modifiedAt: values?.contentModificationDate, isDownloaded: downloaded)
     }
 
@@ -110,7 +115,8 @@ public struct ICloudBackupDiscovery: Sendable {
             let dlStatus = item.value(forAttribute: NSMetadataUbiquitousItemDownloadingStatusKey) as? String
             let downloaded = dlStatus == NSMetadataUbiquitousItemDownloadingStatusCurrent
                 || dlStatus == NSMetadataUbiquitousItemDownloadingStatusDownloaded
-            out.append(ICloudBackupFile(displayPath: "MasterPass/\(rel)", url: url, bytes: size,
+            let prefix = containerDisplayName()
+            out.append(ICloudBackupFile(displayPath: "\(prefix)/\(rel)", url: url, bytes: size,
                                         modifiedAt: date, isDownloaded: downloaded))
         }
         return out
@@ -152,10 +158,11 @@ public struct ICloudBackupDiscovery: Sendable {
     }
 
     private static func sorted(_ files: [ICloudBackupFile]) -> [ICloudBackupFile] {
-        files.sorted { lhs, rhs in
+        let defaultPath = "\(containerDisplayName())/vault.mpdb"
+        return files.sorted { lhs, rhs in
             if let ld = lhs.modifiedAt, let rd = rhs.modifiedAt, ld != rd { return ld > rd }
-            if lhs.displayPath == "MasterPass/vault.mpdb" { return true }
-            if rhs.displayPath == "MasterPass/vault.mpdb" { return false }
+            if lhs.displayPath == defaultPath { return true }
+            if rhs.displayPath == defaultPath { return false }
             return lhs.displayPath.localizedStandardCompare(rhs.displayPath) == .orderedAscending
         }
     }

@@ -58,11 +58,23 @@ import MPDomain
     @Test func pathResolution() throws {
         #expect(ICloudConfig().fileName == "MasterPass/vault.mpdb")
         #expect(try ICloudDriveTarget.resolveURL(root: root, path: "MasterPass/vault.mpdb") == root.appending(path: "Documents/vault.mpdb"))
+        #expect(try ICloudDriveTarget.resolveURL(root: root, path: "MasterPass Beta/vault.mpdb") == root.appending(path: "Documents/vault.mpdb"))
         #expect(try ICloudDriveTarget.resolveURL(root: root, path: "/MasterPass/sub/backup.mpdb") == root.appending(path: "Documents/sub/backup.mpdb"))
         #expect(try ICloudDriveTarget.resolveURL(root: root, path: "legacy.mpdb") == root.appending(path: "Documents/legacy.mpdb"))
         #expect(throws: BackupError.notConfigured) { try ICloudDriveTarget.resolveURL(root: root, path: "MasterPass") }
+        #expect(throws: BackupError.notConfigured) { try ICloudDriveTarget.resolveURL(root: root, path: "MasterPass Beta") }
         #expect(throws: BackupError.notConfigured) { try ICloudDriveTarget.resolveURL(root: root, path: "MasterPass/../vault.mpdb") }
         #expect(throws: BackupError.notConfigured) { try ICloudDriveTarget.resolveURL(root: root, path: " ") }
+    }
+
+    @Test func containerIdentifierDerivation() {
+        #expect(ICloudDriveTarget.containerIdentifier(forBundleIdentifier: "net.zifx.masterpass") == "iCloud.net.zifx.masterpass")
+        #expect(ICloudDriveTarget.containerIdentifier(forBundleIdentifier: "net.zifx.masterpass.beta") == "iCloud.net.zifx.masterpass.beta")
+        #expect(ICloudDriveTarget.containerIdentifier(forBundleIdentifier: nil) == "iCloud.net.zifx.masterpass")
+        #expect(ICloudDriveTarget.containerIdentifier(forBundleIdentifier: "com.apple.dt.xctest.tool") == "iCloud.net.zifx.masterpass")
+        let d = Date(timeIntervalSince1970: 1_700_000_000)
+        #expect(BackupFileNaming.defaultICloudPath(for: d, folder: "MasterPass Beta") == "MasterPass Beta/vault-1700000000.mpdb")
+        #expect(BackupFileNaming.defaultWebDAVPath(for: d, folder: "MasterPass-Beta") == "/MasterPass-Beta/vault-1700000000.mpdb")
     }
 }
 
