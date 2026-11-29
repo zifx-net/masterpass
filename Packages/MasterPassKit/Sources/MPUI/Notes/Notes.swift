@@ -146,7 +146,9 @@ struct NotesTab: View {
 
     init(ctx: VaultContext) {
         self.ctx = ctx
-        _model = State(initialValue: NoteListModel(ctx: ctx))
+        let listModel = NoteListModel(ctx: ctx)
+        listModel.router.path = ctx.navigation.notesPath
+        _model = State(initialValue: listModel)
         _search = State(initialValue: GlobalSearchModel(ctx: ctx))
     }
 
@@ -164,6 +166,7 @@ struct NotesTab: View {
                     }
                 }
                 .onChange(of: model.router.path) { _, path in
+                    ctx.navigation.setNotesPath(path)
                     if path.isEmpty { Task { await model.load(); await search.run() } }
                 }
         }

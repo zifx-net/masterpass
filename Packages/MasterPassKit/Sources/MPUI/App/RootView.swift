@@ -294,12 +294,23 @@ struct MainTabView: View {
     let ctx: VaultContext
 
     var body: some View {
-        TabView {
-            LoginsTab(ctx: ctx).tabItem { Label("密码", systemImage: "key.fill") }
-            OTPTab(ctx: ctx).tabItem { Label("验证码", systemImage: "clock.badge.checkmark") }
-            WalletsTab(ctx: ctx).tabItem { Label("钱包", systemImage: "wallet.bifold") }
-            NotesTab(ctx: ctx).tabItem { Label("笔记", systemImage: "note.text") }
-            SettingsTab(ctx: ctx).tabItem { Label("设置", systemImage: "gearshape") }
+        @Bindable var nav = ctx.navigation
+        TabView(selection: $nav.selectedTab) {
+            LoginsTab(ctx: ctx)
+                .tag(AppTab.logins)
+                .tabItem { Label("密码", systemImage: "key.fill") }
+            OTPTab(ctx: ctx)
+                .tag(AppTab.otp)
+                .tabItem { Label("验证码", systemImage: "clock.badge.checkmark") }
+            WalletsTab(ctx: ctx)
+                .tag(AppTab.wallets)
+                .tabItem { Label("钱包", systemImage: "wallet.bifold") }
+            NotesTab(ctx: ctx)
+                .tag(AppTab.notes)
+                .tabItem { Label("笔记", systemImage: "note.text") }
+            SettingsTab(ctx: ctx)
+                .tag(AppTab.settings)
+                .tabItem { Label("设置", systemImage: "gearshape") }
         }
     }
 }

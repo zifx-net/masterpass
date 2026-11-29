@@ -16,7 +16,9 @@ struct SettingsTab: View {
 
     init(ctx: VaultContext) {
         self.ctx = ctx
-        _model = State(initialValue: SettingsModel(ctx: ctx))
+        let settingsModel = SettingsModel(ctx: ctx)
+        settingsModel.router.path = ctx.navigation.settingsPath
+        _model = State(initialValue: settingsModel)
     }
 
     var body: some View {
@@ -43,6 +45,7 @@ struct SettingsTab: View {
             .mpForm()
             .tabRoot("设置", tabBarVisible: model.router.path.isEmpty)
             .navigationDestination(for: SettingsRoute.self) { destination($0) }
+            .onChange(of: model.router.path) { _, path in ctx.navigation.setSettingsPath(path) }
         }
         .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
         .alert("输入主密码以开启 Face ID", isPresented: $askFaceIDPassword) {

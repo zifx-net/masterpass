@@ -31,9 +31,20 @@ import MPOTP
         #expect(h.app.phase == .unlocked)
     }
 
-    @Test func backgroundLocksWhenConfigured() async {
+    @Test func backgroundKeepsSessionByDefaultAndLocksWhenConfigured() async {
         let h = Harness()
-        _ = await h.unlocked()
+        let ctx = await h.unlocked()
+        // Default lockOnBackground is false: quick app switch keeps vault unlocked with privacy cover.
+        #expect(!ctx.settings.lockOnBackground)
+        await h.app.sceneEnteredBackground()
+        #expect(h.app.privacyCover)
+        #expect(h.app.phase == .unlocked)
+        await h.app.sceneBecameActive()
+        #expect(!h.app.privacyCover)
+        #expect(h.app.phase == .unlocked)
+
+        // When user explicitly enables lockOnBackground, entering background locks immediately.
+        await ctx.updateSettings { $0.lockOnBackground = true }
         await h.app.sceneEnteredBackground()
         #expect(h.app.privacyCover)
         #expect(h.app.phase == .locked)
@@ -245,54 +256,98 @@ import MPOTP
         }
     }
 
-    /// Bug 6: "立即锁定" immediately prompted Face ID and unlocked again.
-    @Test func manualLockDoesNotAutoPromptFaceID() async throws {
+    /// Bug 6: "立即锁定" stays locked while remaining in the foreground, then auto-prompts Face ID on next return.
+    @Test func manualLockDoesNotAutoPromptInForegroundButAutoPromptsOnReturn() async throws {
         let h = Harness(faceID: true)
         _ = await h.unlocked()
         let bio = try #require(h.biometrics)
         let before = bio.prompts
         await h.app.lock(reason: .manual)
         await h.app.lockScreenAppeared()
-        #expect(bio.prompts == before)               // no automatic prompt
+        #expect(bio.prompts == before)               // stays locked while still in foreground
         #expect(h.app.phase == .locked)
-        await h.app.unlockWithBiometrics()            // the button still works
-        #expect(h.app.phase == .unlocked)
-    }
-
-    @Test func autoLockDoesNotAutoPromptFaceID() async throws {
-        let h = Harness(faceID: true)
-        _ = await h.unlocked()
-        let bio = try #require(h.biometrics)
-        let before = bio.prompts
-        await h.app.lock(reason: .timeout)
-        await h.app.lockScreenAppeared()
+        // Leaving and switching back to MasterPass automatically triggers Face ID.
+        await h.app.sceneEnteredBackground()
         await h.app.sceneBecameActive()
-        #expect(bio.prompts == before)               // stays locked until user manually taps Face ID
-        #expect(h.app.phase == .locked)
-        await h.app.unlockWithBiometrics()            // manual button still unlocks
         #expect(bio.prompts == before + 1)
         #expect(h.app.phase == .unlocked)
     }
 
-    /// Returning from background after auto-lock stays locked until manual Face ID tap, with no false failure.
-    @Test func backgroundReturnWaitsForManualFaceIDAndShowsNoFalseFailure() async throws {
+    @Test func backgroundTimeoutLocksAndAutoPromptsFaceIDOnReturn() async throws {
         let h = Harness(faceID: true)
         _ = await h.unlocked()
         let bio = try #require(h.biometrics)
-        await h.app.sceneEnteredBackground()          // locks (lockOnBackground default)
+        let before = bio.prompts
+        await h.app.sceneEnteredBackground()
+        #expect(h.app.phase == .unlocked)
+        h.clock.advance(TimeInterval(AutoLockInterval.fiveMinutes.rawValue) + 1)
+        await h.app.sceneBecameActive()              // times out, locks, then auto-prompts Face ID
+        #expect(bio.prompts == before + 1)
+        #expect(h.app.phase == .unlocked)
+    }
+
+    /// Returning from background while locked auto-prompts Face ID once; cancel/failure does not loop on inactive/active.
+    @Test func backgroundReturnAutoPromptsFaceIDWithoutLoopingOnCancel() async throws {
+        let h = Harness(faceID: true)
+        let ctx = await h.unlocked()
+        await ctx.updateSettings { $0.lockOnBackground = true }
+        let bio = try #require(h.biometrics)
+        bio.outcome = .cancel
+        await h.app.sceneEnteredBackground()
         #expect(h.app.phase == .locked)
         let before = bio.prompts
-        await h.app.lockScreenAppeared()
         await h.app.sceneBecameActive()
-        #expect(bio.prompts == before)               // no automatic prompt after background auto-lock
-        #expect(h.app.unlockMessage == nil)
-        bio.outcome = .cancel                         // user cancels manual Face ID prompt
-        await h.app.unlockWithBiometrics()
-        #expect(bio.prompts == before + 1)
+        #expect(bio.prompts == before + 1)           // automatic Face ID prompt on return
+        #expect(h.app.phase == .locked)
         #expect(h.app.unlockMessage == nil)          // cancel is not a failure
+        // System Face ID dismissal triggers inactive → active; must NOT loop.
+        h.app.sceneBecameInactive()
+        await h.app.sceneBecameActive()
+        #expect(bio.prompts == before + 1)
         bio.outcome = .mismatch
         await h.app.unlockWithBiometrics()
         #expect(h.app.unlockMessage == "Face ID 未通过，请输入主密码")
+        // Leaving to background and returning re-arms automatic Face ID.
+        bio.outcome = .success
+        await h.app.sceneEnteredBackground()
+        await h.app.sceneBecameActive()
+        #expect(h.app.phase == .unlocked)
+    }
+
+    @Test func deviceLockArmsAutomaticFaceIDOnReturn() async throws {
+        let h = Harness(faceID: true)
+        _ = await h.unlocked()
+        let bio = try #require(h.biometrics)
+        let before = bio.prompts
+        await h.app.protectedDataWillBecomeUnavailable()
+        #expect(h.app.phase == .locked)
+        await h.app.sceneBecameActive()
+        #expect(bio.prompts == before + 1)
+        #expect(h.app.phase == .unlocked)
+    }
+
+    @Test func navigationMemoryPreservedAcrossLockAndClearedOnRestore() async {
+        let h = Harness()
+        let ctx = await h.unlocked()
+        let itemID = ItemID()
+        ctx.navigation.selectedTab = .logins
+        ctx.navigation.loginsPath = [.detail(itemID)]
+        ctx.navigation.setNotesPath([.editor(nil), .editor(itemID)])
+        ctx.navigation.setSettingsPath([.backup, .recoveryKit, .changePassword])
+        #expect(ctx.navigation.notesPath == [.editor(itemID)])
+        #expect(ctx.navigation.settingsPath == [.backup])
+
+        await h.app.lock(reason: .background)
+        #expect(h.app.context == nil)
+        await h.app.unlock(password: "password123")
+        #expect(h.app.context?.navigation.selectedTab == .logins)
+        #expect(h.app.context?.navigation.loginsPath == [.detail(itemID)])
+
+        await h.app.didRestoreVault()
+        #expect(h.app.navigation.selectedTab == .logins)
+        #expect(h.app.navigation.loginsPath.isEmpty)
+        #expect(h.app.navigation.notesPath.isEmpty)
+        #expect(h.app.navigation.settingsPath.isEmpty)
     }
 
     /// Typing goes through the debounce; the search must still complete. Previously `run()` cancelled

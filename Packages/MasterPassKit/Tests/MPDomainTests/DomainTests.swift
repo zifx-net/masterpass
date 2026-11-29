@@ -83,7 +83,8 @@ private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(!AutoLockPolicy.shouldLockOnBackground(settings: s))
         s.autoLock = .immediately
         #expect(AutoLockPolicy.shouldLockOnBackground(settings: s))
-        #expect(AutoLockPolicy.shouldLockOnBackground(settings: .default))
+        #expect(!AutoLockPolicy.shouldLockOnBackground(settings: .default))
+        #expect(AutoLockPolicy.shouldLockOnBackground(settings: AppSettings(lockOnBackground: true)))
     }
 
     @Test func throttleGrowsAfterFiveFailures() {

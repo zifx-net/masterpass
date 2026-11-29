@@ -9,7 +9,9 @@ struct WalletsTab: View {
 
     init(ctx: VaultContext) {
         self.ctx = ctx
-        _model = State(initialValue: WalletListModel(ctx: ctx))
+        let listModel = WalletListModel(ctx: ctx)
+        listModel.router.path = ctx.navigation.walletsPath
+        _model = State(initialValue: listModel)
         _search = State(initialValue: GlobalSearchModel(ctx: ctx))
     }
 
@@ -33,6 +35,7 @@ struct WalletsTab: View {
                     }
                 }
                 .onChange(of: model.router.path) { _, p in
+                    ctx.navigation.walletsPath = p
                     if p.isEmpty { Task { await model.load(); await search.run() } }
                 }
         }

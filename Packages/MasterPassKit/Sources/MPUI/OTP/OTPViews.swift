@@ -31,7 +31,9 @@ struct OTPTab: View {
 
     init(ctx: VaultContext) {
         self.ctx = ctx
-        _model = State(initialValue: OTPListModel(ctx: ctx))
+        let listModel = OTPListModel(ctx: ctx)
+        listModel.router.path = ctx.navigation.otpPath
+        _model = State(initialValue: listModel)
         _search = State(initialValue: GlobalSearchModel(ctx: ctx))
     }
 
@@ -49,6 +51,7 @@ struct OTPTab: View {
                     }
                 }
                 .onChange(of: model.router.path) { _, path in
+                    ctx.navigation.otpPath = path
                     if path.isEmpty { Task { await model.load(); await search.run() } }
                 }
         }

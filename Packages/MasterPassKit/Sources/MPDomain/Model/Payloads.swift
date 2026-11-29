@@ -177,7 +177,7 @@ public struct AppSettings: Sendable, Equatable, Codable {
     public var faceIDEnabled: Bool
 
     public init(generator: GeneratorRules = .default, autoLock: AutoLockInterval = .fiveMinutes,
-                lockOnBackground: Bool = true, clipboardClear: ClipboardClear = .oneMinute,
+                lockOnBackground: Bool = false, clipboardClear: ClipboardClear = .oneMinute,
                 appearance: Appearance = .system, faceIDEnabled: Bool = true) {
         self.generator = generator; self.autoLock = autoLock; self.lockOnBackground = lockOnBackground
         self.clipboardClear = clipboardClear; self.appearance = appearance; self.faceIDEnabled = faceIDEnabled

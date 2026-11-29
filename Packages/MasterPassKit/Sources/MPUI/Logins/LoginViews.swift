@@ -11,7 +11,9 @@ struct LoginsTab: View {
 
     init(ctx: VaultContext) {
         self.ctx = ctx
-        _model = State(initialValue: LoginListModel(ctx: ctx))
+        let listModel = LoginListModel(ctx: ctx)
+        listModel.router.path = ctx.navigation.loginsPath
+        _model = State(initialValue: listModel)
         _search = State(initialValue: GlobalSearchModel(ctx: ctx))
     }
 
@@ -31,7 +33,10 @@ struct LoginsTab: View {
                     case .item(let id): GenericItemDestination(ctx: ctx, id: id)
                     }
                 }
-                .onChange(of: model.router.path) { _, path in if path.isEmpty { Task { await search.run() } } }
+                .onChange(of: model.router.path) { _, path in
+                    ctx.navigation.loginsPath = path
+                    if path.isEmpty { Task { await search.run() } }
+                }
         }
         .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
         .sheet(item: $router.sheet, onDismiss: { Task { await model.load() } }) { sheet in

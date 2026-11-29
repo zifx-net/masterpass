@@ -20,6 +20,8 @@ public final class AppModel {
 
     public let env: AppEnvironment
     public let hud = HUDCenter()
+    /// Non-secret navigation state (selected tab + route IDs) preserved across lock/unlock cycles.
+    public let navigation = NavigationMemory()
     private var lastActivity = Date()
     private var backgroundedAt: Date?
     private var autoLockTask: Task<Void, Never>?
@@ -87,16 +89,16 @@ public final class AppModel {
         }
     }
 
-    /// Whether the lock screen may show the Face ID prompt by itself (F-1: on app launch).
-    /// Cleared by a manual lock (bug: "立即锁定" re-prompted and unlocked at once) and while the
-    /// app is not active (bug: a prompt started in the background failed and showed an error).
+    /// Whether the lock screen may automatically trigger Face ID on foreground entry.
+    /// Armed on cold launch, background entry, and device lock; consumed before each prompt so
+    /// manual lock ("立即锁定") or Face ID cancel/failure never loops on `.inactive` → `.active`.
     public private(set) var autoBiometricsAllowed = true
     private var sceneActive = true
 
-    /// Called by the lock screen when it appears; prompts only if allowed and in the foreground.
+    /// Called by the lock screen when it appears or when the app returns to the foreground while locked.
     public func lockScreenAppeared() async {
-        guard autoBiometricsAllowed, sceneActive else { return }
-        autoBiometricsAllowed = false            // once per lock; the button stays available
+        guard biometricsAvailable, phase == .locked, !busy, autoBiometricsAllowed, sceneActive else { return }
+        autoBiometricsAllowed = false            // once per foreground appearance; the button stays available
         await unlockWithBiometrics()
     }
 
@@ -120,7 +122,7 @@ public final class AppModel {
             await env.events.publish(.lifecycleChanged([]))
         }
         let settings = (try? await env.loadSettings(in: session)) ?? .default
-        context = VaultContext(env: env, session: session, hud: hud, settings: settings, app: self)
+        context = VaultContext(env: env, session: session, hud: hud, settings: settings, navigation: navigation, app: self)
         phase = .unlocked
         touch()
         await env.services.restore.finalizeIfNeeded()
@@ -135,7 +137,8 @@ public final class AppModel {
         context = nil                             // drops every ViewModel and the secrets they hold
         pendingKit = nil
         unlockMessage = nil
-        // Never auto-prompt Face ID after locking (manual, timeout, or background): wait for explicit tap.
+        // Stay locked without immediately re-prompting while remaining in the foreground
+        // (prevents "立即锁定" from unlocking itself); returning from background/device-lock re-arms it.
         autoBiometricsAllowed = false
         // A vault that was unlocked a moment ago exists: never route to onboarding from here.
         // (Reading the header can fail transiently, e.g. while the DB is suspended in the background.)
@@ -153,6 +156,7 @@ public final class AppModel {
         autoLockTask?.cancel()
         context = nil
         pendingKit = nil
+        navigation.reset()
         unlockMessage = nil
         autoBiometricsAllowed = false
         phase = .locked
@@ -162,6 +166,7 @@ public final class AppModel {
     /// Called after wipe / restore: back to start.
     func reset() async {
         context = nil
+        navigation.reset()
         phase = .loading
         await start()
     }
@@ -194,6 +199,8 @@ public final class AppModel {
         if let settings = context?.settings, AutoLockPolicy.shouldLockOnBackground(settings: settings) {
             await lock(reason: .background)
         }
+        // Re-arm automatic Face ID for the next foreground return whenever the vault is locked.
+        if phase == .locked { autoBiometricsAllowed = true }
         await env.services.lifecycle.didEnterBackground()
     }
 
@@ -202,13 +209,14 @@ public final class AppModel {
         if let since = backgroundedAt, let settings = context?.settings,
            AutoLockPolicy.shouldLock(lastActivity: since, now: env.clock.now, interval: settings.autoLock) {
             await lock(reason: .timeout)
+            autoBiometricsAllowed = true
         }
         if phase == .unlocked, debuggerAttached() { await lock(reason: .manual) }   // TECH §5.6
         backgroundedAt = nil
         privacyCover = false
         sceneActive = true
         if phase == .unlocked { touch() }
-        // Back in the foreground on the lock screen: now the prompt can actually be shown (bug 5).
+        // Returning to the foreground while locked automatically triggers Face ID when armed.
         if phase == .locked { await lockScreenAppeared() }
     }
 
@@ -216,6 +224,7 @@ public final class AppModel {
     public func protectedDataWillBecomeUnavailable() async {
         guard phase == .unlocked else { return }
         await lock(reason: .background)
+        autoBiometricsAllowed = true
     }
 
     /// Injected so tests can simulate an attached debugger.
@@ -229,6 +238,53 @@ public struct RecoveryKitDisplay: Equatable, Identifiable, Sendable {
     public let recoveryCode: String
 }
 
+/// Top-level tab identifier preserved across lock/unlock cycles.
+public enum AppTab: Hashable, Sendable {
+    case logins, otp, wallets, notes, settings
+}
+
+/// Memory-only navigation state (tab selection + non-secret route IDs) preserved across lock/unlock
+/// cycles so users return straight to the item they were viewing without re-searching.
+/// Never stores decrypted fields, passwords, or search results.
+@MainActor @Observable
+public final class NavigationMemory {
+    public var selectedTab: AppTab = .logins
+    public var loginsPath: [LoginRoute] = []
+    public var otpPath: [OTPListModel.Route] = []
+    public var walletsPath: [WalletRoute] = []
+    public var notesPath: [NoteListModel.Route] = []
+    public var settingsPath: [SettingsRoute] = []
+
+    public init() {}
+
+    /// Drops unsaved new-note routes (`.editor(nil)`) so locking never reopens an empty draft.
+    public func setNotesPath(_ path: [NoteListModel.Route]) {
+        notesPath = path.filter { route in
+            if case .editor(nil) = route { return false }
+            return true
+        }
+    }
+
+    /// Excludes high-sensitivity settings pages from automatic restoration after re-unlock.
+    public func setSettingsPath(_ path: [SettingsRoute]) {
+        settingsPath = path.filter { route in
+            switch route {
+            case .recoveryKit, .changePassword: false
+            default: true
+            }
+        }
+    }
+
+    public func reset() {
+        selectedTab = .logins
+        loginsPath = []
+        otpPath = []
+        walletsPath = []
+        notesPath = []
+        settingsPath = []
+    }
+}
+
 /// Unlocked-state dependencies shared by all screens.
 @MainActor @Observable
 public final class VaultContext {
@@ -236,10 +292,13 @@ public final class VaultContext {
     public let session: VaultSession
     public let hud: HUDCenter
     public var settings: AppSettings
+    public let navigation: NavigationMemory
     weak var app: AppModel?
 
-    init(env: AppEnvironment, session: VaultSession, hud: HUDCenter, settings: AppSettings, app: AppModel?) {
-        self.env = env; self.session = session; self.hud = hud; self.settings = settings; self.app = app
+    init(env: AppEnvironment, session: VaultSession, hud: HUDCenter, settings: AppSettings,
+         navigation: NavigationMemory = NavigationMemory(), app: AppModel?) {
+        self.env = env; self.session = session; self.hud = hud; self.settings = settings
+        self.navigation = navigation; self.app = app
     }
 
     /// Copies with local-only + expiration and shows "N 秒后清除".
