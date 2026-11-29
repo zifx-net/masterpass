@@ -4,16 +4,9 @@ on:
   push:
     tags:
       - "v*"
+      - "!v*-beta*"
   workflow_dispatch:
     inputs:
-      channel:
-        description: "Release channel (release = net.zifx.masterpass, beta = net.zifx.masterpass.beta)"
-        required: true
-        default: "release"
-        type: choice
-        options:
-          - release
-          - beta
       upload_to_app_store:
         description: "Upload signed IPA directly to App Store Connect"
         required: true
@@ -41,7 +34,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Select newest available Xcode & resolve channel
+      - name: Select newest available Xcode & collect metadata
         id: meta
         run: |
           set -euo pipefail
@@ -57,26 +50,14 @@ jobs:
           EXACT_TAG="$(git describe --tags --exact-match 2>/dev/null || true)"
 
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            CHANNEL="${{ inputs.channel }}"
             UPLOAD_ASC="${{ inputs.upload_to_app_store }}"
           else
-            if [[ "${EXACT_TAG}" == *"-beta"* ]]; then
-              CHANNEL="beta"
-            else
-              CHANNEL="release"
-            fi
             UPLOAD_ASC="true"
           fi
 
-          if [[ "${CHANNEL}" == "beta" ]]; then
-            SCHEME="masterpass-beta"
-            CONFIGURATION="BetaRelease"
-            BUNDLE_ID="net.zifx.masterpass.beta"
-          else
-            SCHEME="masterpass"
-            CONFIGURATION="Release"
-            BUNDLE_ID="net.zifx.masterpass"
-          fi
+          SCHEME="masterpass"
+          CONFIGURATION="Release"
+          BUNDLE_ID="net.zifx.masterpass"
 
           MACOS_VER="$(sw_vers -productVersion) ($(sw_vers -buildVersion))"
           XCODE_VER="$(xcodebuild -version | tr '\n' ' ' | sed 's/ $//')"
@@ -84,7 +65,6 @@ jobs:
           IOS_SDK_VER="$(xcrun --sdk iphoneos --show-sdk-version) ($(xcrun --sdk iphoneos --show-sdk-build-version))"
 
           {
-            echo "channel=${CHANNEL}"
             echo "scheme=${SCHEME}"
             echo "configuration=${CONFIGURATION}"
             echo "bundle_id=${BUNDLE_ID}"
@@ -98,10 +78,10 @@ jobs:
             echo "ios_sdk_ver=${IOS_SDK_VER}"
           } >> "${GITHUB_OUTPUT}"
 
-          echo "Channel: ${CHANNEL} (${BUNDLE_ID})"
-          echo "Scheme:  ${SCHEME} / ${CONFIGURATION}"
-          echo "Tag:     ${EXACT_TAG:-<untagged>} (${COMMIT_SHORT})"
-          echo "Xcode:   ${XCODE_VER}"
+          echo "Bundle: ${BUNDLE_ID}"
+          echo "Scheme: ${SCHEME} / ${CONFIGURATION}"
+          echo "Tag:    ${EXACT_TAG:-<untagged>} (${COMMIT_SHORT})"
+          echo "Xcode:  ${XCODE_VER}"
 
       - name: Run MasterPassKit unit tests
         run: swift test --package-path Packages/MasterPassKit
@@ -129,22 +109,11 @@ jobs:
         env:
           CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
           CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
-          PROFILE_PROD_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_PROD_BASE64 }}
-          PROFILE_BETA_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BETA_BASE64 }}
-          CHANNEL: ${{ steps.meta.outputs.channel }}
-          BUNDLE_ID: ${{ steps.meta.outputs.bundle_id }}
+          PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_PROD_BASE64 }}
         run: |
           set -euo pipefail
-          if [[ "${CHANNEL}" == "beta" ]]; then
-            PROFILE_BASE64="${PROFILE_BETA_BASE64}"
-            PROFILE_SECRET="APPLE_PROVISIONING_PROFILE_BETA_BASE64"
-          else
-            PROFILE_BASE64="${PROFILE_PROD_BASE64}"
-            PROFILE_SECRET="APPLE_PROVISIONING_PROFILE_PROD_BASE64"
-          fi
-
           if [[ -z "${CERT_P12_BASE64}" || -z "${CERT_PASSWORD}" || -z "${PROFILE_BASE64}" ]]; then
-            echo "::error::Missing required signing secrets (APPLE_CERT_P12_BASE64, APPLE_CERT_PASSWORD, ${PROFILE_SECRET}). See DEVELOP.md for setup."
+            echo "::error::Missing required signing secrets (APPLE_CERT_P12_BASE64, APPLE_CERT_PASSWORD, APPLE_PROVISIONING_PROFILE_PROD_BASE64). See DEVELOP.md for setup."
             exit 1
           fi
 
@@ -326,7 +295,7 @@ jobs:
 
           | Field | Value |
           | :--- | :--- |
-          | **Channel** | \`${{ steps.meta.outputs.channel }}\` (\`${{ steps.meta.outputs.bundle_id }}\`) |
+          | **Bundle ID** | \`${{ steps.meta.outputs.bundle_id }}\` |
           | **Scheme / Config** | \`${{ steps.meta.outputs.scheme }}\` / \`${{ steps.meta.outputs.configuration }}\` |
           | **Version / Build** | \`${{ steps.build.outputs.marketing_version }}\` (Build \`${{ steps.build.outputs.build_number }}\`) |
           | **Git Tag** | \`${{ steps.meta.outputs.tag }}\` |

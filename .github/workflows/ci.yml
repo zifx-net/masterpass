@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Test & Build iOS (Release + Beta)
+    name: Test & Build iOS (Release)
     runs-on: xcode-27
     timeout-minutes: 30
 
@@ -46,18 +46,6 @@ jobs:
             -project masterpass.xcodeproj \
             -scheme masterpass \
             -configuration Release \
-            -destination "generic/platform=iOS" \
-            -skipPackagePluginValidation \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
-
-      - name: Build Beta scheme (masterpass-beta / BetaRelease, unsigned)
-        run: |
-          xcodebuild build \
-            -project masterpass.xcodeproj \
-            -scheme masterpass-beta \
-            -configuration BetaRelease \
             -destination "generic/platform=iOS" \
             -skipPackagePluginValidation \
             CODE_SIGNING_ALLOWED=NO \
