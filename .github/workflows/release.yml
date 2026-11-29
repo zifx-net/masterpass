@@ -252,6 +252,8 @@ jobs:
           } >> "${GITHUB_OUTPUT}"
 
       - name: Attest build provenance (GitHub SLSA Attestation)
+        id: attest
+        if: github.event.repository.visibility == 'public'
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: ${{ steps.build.outputs.ipa_path }}
@@ -306,6 +308,7 @@ jobs:
           | **iOS SDK** | \`${{ steps.meta.outputs.ios_sdk_ver }}\` |
           | **Pre-upload IPA SHA-256** | \`${{ steps.build.outputs.ipa_sha256 }}\` (${{ steps.build.outputs.ipa_bytes }} bytes) |
           | **Unsigned Mach-O SHA-256** | \`${{ steps.build.outputs.mach_o_sha256 }}\` (${{ steps.build.outputs.mach_o_bytes }} bytes) |
+          | **SLSA Attestation** | \`${{ steps.attest.outcome }}\` |
           | **App Store Connect Upload** | \`${{ steps.upload.outputs.uploaded || 'skipped' }}\` |
           | **Workflow Run** | ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} |
           EOF
