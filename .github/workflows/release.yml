@@ -1,0 +1,353 @@
+name: Release Build & App Store Connect Upload
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel (release = net.zifx.masterpass, beta = net.zifx.masterpass.beta)"
+        required: true
+        default: "release"
+        type: choice
+        options:
+          - release
+          - beta
+      upload_to_app_store:
+        description: "Upload signed IPA directly to App Store Connect"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-upload:
+    name: Build, Attest & Upload IPA
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Select newest available Xcode & resolve channel
+        id: meta
+        run: |
+          set -euo pipefail
+          echo "Available Xcode installations:"
+          ls -d /Applications/Xcode*.app || true
+          NEWEST_XCODE="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -n "${NEWEST_XCODE}" ]]; then
+            sudo xcode-select -s "${NEWEST_XCODE}/Contents/Developer"
+          fi
+
+          COMMIT_FULL="$(git rev-parse HEAD)"
+          COMMIT_SHORT="$(git rev-parse --short=12 HEAD)"
+          EXACT_TAG="$(git describe --tags --exact-match 2>/dev/null || true)"
+
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            CHANNEL="${{ inputs.channel }}"
+            UPLOAD_ASC="${{ inputs.upload_to_app_store }}"
+          else
+            if [[ "${EXACT_TAG}" == *"-beta"* ]]; then
+              CHANNEL="beta"
+            else
+              CHANNEL="release"
+            fi
+            UPLOAD_ASC="true"
+          fi
+
+          if [[ "${CHANNEL}" == "beta" ]]; then
+            SCHEME="masterpass-beta"
+            CONFIGURATION="BetaRelease"
+            BUNDLE_ID="net.zifx.masterpass.beta"
+          else
+            SCHEME="masterpass"
+            CONFIGURATION="Release"
+            BUNDLE_ID="net.zifx.masterpass"
+          fi
+
+          MACOS_VER="$(sw_vers -productVersion) ($(sw_vers -buildVersion))"
+          XCODE_VER="$(xcodebuild -version | tr '\n' ' ' | sed 's/ $//')"
+          SWIFT_VER="$(swift --version | head -n 1)"
+          IOS_SDK_VER="$(xcrun --sdk iphoneos --show-sdk-version) ($(xcrun --sdk iphoneos --show-sdk-build-version))"
+
+          {
+            echo "channel=${CHANNEL}"
+            echo "scheme=${SCHEME}"
+            echo "configuration=${CONFIGURATION}"
+            echo "bundle_id=${BUNDLE_ID}"
+            echo "upload_asc=${UPLOAD_ASC}"
+            echo "commit_full=${COMMIT_FULL}"
+            echo "commit_short=${COMMIT_SHORT}"
+            echo "tag=${EXACT_TAG:-untagged}"
+            echo "macos_ver=${MACOS_VER}"
+            echo "xcode_ver=${XCODE_VER}"
+            echo "swift_ver=${SWIFT_VER}"
+            echo "ios_sdk_ver=${IOS_SDK_VER}"
+          } >> "${GITHUB_OUTPUT}"
+
+          echo "Channel: ${CHANNEL} (${BUNDLE_ID})"
+          echo "Scheme:  ${SCHEME} / ${CONFIGURATION}"
+          echo "Tag:     ${EXACT_TAG:-<untagged>} (${COMMIT_SHORT})"
+          echo "Xcode:   ${XCODE_VER}"
+
+      - name: Run MasterPassKit unit tests
+        run: swift test --package-path Packages/MasterPassKit
+
+      - name: Inject exact Git commit & tag into BuildProvenance.swift
+        run: |
+          set -euo pipefail
+          PROVENANCE="Packages/MasterPassKit/Sources/MPUI/Settings/BuildProvenance.swift"
+          python3 - "${PROVENANCE}" "${{ steps.meta.outputs.commit_short }}" "${{ steps.meta.outputs.tag }}" <<'PY'
+          import re, sys
+          path, commit, tag = sys.argv[1], sys.argv[2], sys.argv[3]
+          text = open(path, encoding="utf-8").read()
+          text, n1 = re.subn(r'(static let injectedCommitHash\s*=\s*)"[^"]*"', rf'\g<1>"{commit}"', text)
+          if tag and tag != "untagged":
+              text, n2 = re.subn(r'(static let injectedGitTag\s*=\s*)"[^"]*"', rf'\g<1>"{tag}"', text)
+          else:
+              n2 = 1
+          if n1 != 1 or n2 != 1:
+              sys.exit(f"Failed to inject BuildProvenance.swift (commit={n1}, tag={n2})")
+          open(path, "w", encoding="utf-8").write(text)
+          PY
+
+      - name: Configure Apple Distribution certificate & provisioning profile
+        id: signing
+        env:
+          CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          PROFILE_PROD_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_PROD_BASE64 }}
+          PROFILE_BETA_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BETA_BASE64 }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
+          BUNDLE_ID: ${{ steps.meta.outputs.bundle_id }}
+        run: |
+          set -euo pipefail
+          if [[ "${CHANNEL}" == "beta" ]]; then
+            PROFILE_BASE64="${PROFILE_BETA_BASE64}"
+            PROFILE_SECRET="APPLE_PROVISIONING_PROFILE_BETA_BASE64"
+          else
+            PROFILE_BASE64="${PROFILE_PROD_BASE64}"
+            PROFILE_SECRET="APPLE_PROVISIONING_PROFILE_PROD_BASE64"
+          fi
+
+          if [[ -z "${CERT_P12_BASE64}" || -z "${CERT_PASSWORD}" || -z "${PROFILE_BASE64}" ]]; then
+            echo "::error::Missing required signing secrets (APPLE_CERT_P12_BASE64, APPLE_CERT_PASSWORD, ${PROFILE_SECRET}). See DEVELOP.md for setup."
+            exit 1
+          fi
+
+          KEYCHAIN_PATH="${RUNNER_TEMP}/masterpass-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          CERT_PATH="${RUNNER_TEMP}/distribution.p12"
+          PROFILE_TMP="${RUNNER_TEMP}/profile.mobileprovision"
+          PROFILE_PLIST="${RUNNER_TEMP}/profile.plist"
+
+          printf '%s' "${CERT_P12_BASE64}" | base64 --decode > "${CERT_PATH}"
+          printf '%s' "${PROFILE_BASE64}" | base64 --decode > "${PROFILE_TMP}"
+
+          security create-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
+          security unlock-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+          security import "${CERT_PATH}" -P "${CERT_PASSWORD}" -A -t cert -f pkcs12 -k "${KEYCHAIN_PATH}"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -k "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+          security list-keychain -d user -s "${KEYCHAIN_PATH}" login.keychain-db
+
+          # Extract Team ID, Profile UUID, and Name from the provisioning profile
+          security cms -D -i "${PROFILE_TMP}" > "${PROFILE_PLIST}"
+          PROFILE_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "${PROFILE_PLIST}")"
+          PROFILE_NAME="$(/usr/libexec/PlistBuddy -c 'Print :Name' "${PROFILE_PLIST}")"
+          TEAM_ID="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "${PROFILE_PLIST}")"
+
+          PROFILES_DIR="${HOME}/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "${PROFILES_DIR}"
+          cp "${PROFILE_TMP}" "${PROFILES_DIR}/${PROFILE_UUID}.mobileprovision"
+
+          rm -f "${CERT_PATH}" "${PROFILE_TMP}" "${PROFILE_PLIST}"
+
+          {
+            echo "keychain_path=${KEYCHAIN_PATH}"
+            echo "profile_uuid=${PROFILE_UUID}"
+            echo "profile_name=${PROFILE_NAME}"
+            echo "team_id=${TEAM_ID}"
+          } >> "${GITHUB_OUTPUT}"
+
+          echo "Installed profile '${PROFILE_NAME}' (${PROFILE_UUID}) for Team ${TEAM_ID}"
+
+      - name: Archive & export signed IPA
+        id: build
+        env:
+          SCHEME: ${{ steps.meta.outputs.scheme }}
+          CONFIGURATION: ${{ steps.meta.outputs.configuration }}
+          BUNDLE_ID: ${{ steps.meta.outputs.bundle_id }}
+          TEAM_ID: ${{ steps.signing.outputs.team_id }}
+          PROFILE_UUID: ${{ steps.signing.outputs.profile_uuid }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="${RUNNER_TEMP}/masterpass-release"
+          ARCHIVE_PATH="${OUT_DIR}/masterpass.xcarchive"
+          EXPORT_DIR="${OUT_DIR}/export"
+          EXPORT_OPTIONS="${OUT_DIR}/ExportOptions.plist"
+          mkdir -p "${OUT_DIR}" "${EXPORT_DIR}"
+
+          export ZERO_AR_DATE=1
+          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+
+          xcodebuild archive \
+            -project masterpass.xcodeproj \
+            -scheme "${SCHEME}" \
+            -configuration "${CONFIGURATION}" \
+            -destination "generic/platform=iOS" \
+            -archivePath "${ARCHIVE_PATH}" \
+            -derivedDataPath "${OUT_DIR}/DerivedData" \
+            -clonedSourcePackagesDirPath "${OUT_DIR}/SourcePackages" \
+            -skipPackagePluginValidation \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="${TEAM_ID}" \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="${PROFILE_UUID}" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            SWIFT_COMPILATION_MODE=wholemodule \
+            DEBUG_INFORMATION_FORMAT=dwarf-with-dsym \
+            "OTHER_CFLAGS=-ffile-prefix-map=${GITHUB_WORKSPACE}=. -fdebug-prefix-map=${GITHUB_WORKSPACE}=." \
+            "OTHER_SWIFT_FLAGS=-debug-prefix-map ${GITHUB_WORKSPACE}=."
+
+          cat > "${EXPORT_OPTIONS}" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>destination</key>
+            <string>export</string>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>signingCertificate</key>
+            <string>Apple Distribution</string>
+            <key>teamID</key>
+            <string>${TEAM_ID}</string>
+            <key>uploadSymbols</key>
+            <true/>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>${BUNDLE_ID}</key>
+              <string>${PROFILE_UUID}</string>
+            </dict>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild -exportArchive \
+            -archivePath "${ARCHIVE_PATH}" \
+            -exportPath "${EXPORT_DIR}" \
+            -exportOptionsPlist "${EXPORT_OPTIONS}"
+
+          IPA_PATH="$(find "${EXPORT_DIR}" -maxdepth 1 -name '*.ipa' -print -quit)"
+          if [[ -z "${IPA_PATH}" || ! -f "${IPA_PATH}" ]]; then
+            echo "::error::Exported IPA not found in ${EXPORT_DIR}"
+            exit 1
+          fi
+
+          IPA_SHA256="$(shasum -a 256 "${IPA_PATH}" | awk '{print $1}')"
+          IPA_BYTES="$(stat -f '%z' "${IPA_PATH}")"
+
+          VERIFY_OUT="$(./scripts/build-and-hash.sh --verify-ipa "${IPA_PATH}")"
+          echo "${VERIFY_OUT}"
+          MACH_O_SHA256="$(printf '%s\n' "${VERIFY_OUT}" | awk -F= '/^MACH_O_SHA256=/{print $2}')"
+          MACH_O_BYTES="$(printf '%s\n' "${VERIFY_OUT}" | awk -F= '/^MACH_O_BYTES=/{print $2}')"
+
+          INFO_PLIST="${ARCHIVE_PATH}/Products/Applications/masterpass.app/Info.plist"
+          MARKETING_VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${INFO_PLIST}")"
+          BUILD_NUM="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "${INFO_PLIST}")"
+
+          {
+            echo "ipa_path=${IPA_PATH}"
+            echo "ipa_sha256=${IPA_SHA256}"
+            echo "ipa_bytes=${IPA_BYTES}"
+            echo "mach_o_sha256=${MACH_O_SHA256}"
+            echo "mach_o_bytes=${MACH_O_BYTES}"
+            echo "marketing_version=${MARKETING_VER}"
+            echo "build_number=${BUILD_NUM}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Attest build provenance (GitHub SLSA Attestation)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: ${{ steps.build.outputs.ipa_path }}
+
+      - name: Upload signed IPA to App Store Connect
+        id: upload
+        if: steps.meta.outputs.upload_asc == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_P8_BASE64: ${{ secrets.ASC_PRIVATE_KEY_P8_BASE64 }}
+          IPA_PATH: ${{ steps.build.outputs.ipa_path }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ASC_KEY_ID}" || -z "${ASC_ISSUER_ID}" || -z "${ASC_PRIVATE_KEY_P8_BASE64}" ]]; then
+            echo "::warning::App Store Connect API secrets (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY_P8_BASE64) not configured; skipping upload."
+            echo "uploaded=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          KEYS_DIR="${HOME}/.appstoreconnect/private_keys"
+          mkdir -p "${KEYS_DIR}"
+          KEY_FILE="${KEYS_DIR}/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s' "${ASC_PRIVATE_KEY_P8_BASE64}" | base64 --decode > "${KEY_FILE}"
+          chmod 600 "${KEY_FILE}"
+
+          xcrun altool --upload-app \
+            -f "${IPA_PATH}" \
+            -t ios \
+            --apiKey "${ASC_KEY_ID}" \
+            --apiIssuer "${ASC_ISSUER_ID}" \
+            --show-progress
+
+          rm -f "${KEY_FILE}"
+          echo "uploaded=true" >> "${GITHUB_OUTPUT}"
+
+      - name: Publish transparent build summary
+        run: |
+          cat <<EOF >> "${GITHUB_STEP_SUMMARY}"
+          ## MasterPass Transparent CI Release Summary
+
+          | Field | Value |
+          | :--- | :--- |
+          | **Channel** | \`${{ steps.meta.outputs.channel }}\` (\`${{ steps.meta.outputs.bundle_id }}\`) |
+          | **Scheme / Config** | \`${{ steps.meta.outputs.scheme }}\` / \`${{ steps.meta.outputs.configuration }}\` |
+          | **Version / Build** | \`${{ steps.build.outputs.marketing_version }}\` (Build \`${{ steps.build.outputs.build_number }}\`) |
+          | **Git Tag** | \`${{ steps.meta.outputs.tag }}\` |
+          | **Git Commit** | \`${{ steps.meta.outputs.commit_full }}\` (\`${{ steps.meta.outputs.commit_short }}\`) |
+          | **macOS** | \`${{ steps.meta.outputs.macos_ver }}\` |
+          | **Xcode** | \`${{ steps.meta.outputs.xcode_ver }}\` |
+          | **Swift** | \`${{ steps.meta.outputs.swift_ver }}\` |
+          | **iOS SDK** | \`${{ steps.meta.outputs.ios_sdk_ver }}\` |
+          | **Pre-upload IPA SHA-256** | \`${{ steps.build.outputs.ipa_sha256 }}\` (${{ steps.build.outputs.ipa_bytes }} bytes) |
+          | **Unsigned Mach-O SHA-256** | \`${{ steps.build.outputs.mach_o_sha256 }}\` (${{ steps.build.outputs.mach_o_bytes }} bytes) |
+          | **App Store Connect Upload** | \`${{ steps.upload.outputs.uploaded || 'skipped' }}\` |
+          | **Workflow Run** | ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} |
+          EOF
+
+      - name: Clean up signing keychain, profiles & keys
+        if: always()
+        run: |
+          if [[ -n "${{ steps.signing.outputs.keychain_path }}" ]]; then
+            security delete-keychain "${{ steps.signing.outputs.keychain_path }}" 2>/dev/null || true
+          fi
+          if [[ -n "${{ steps.signing.outputs.profile_uuid }}" ]]; then
+            rm -f "${HOME}/Library/MobileDevice/Provisioning Profiles/${{ steps.signing.outputs.profile_uuid }}.mobileprovision"
+          fi
+          rm -rf "${HOME}/.appstoreconnect/private_keys" "${RUNNER_TEMP}/masterpass-release"

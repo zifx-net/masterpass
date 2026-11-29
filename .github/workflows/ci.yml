@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Test & Build iOS (Release + Beta)
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select newest available Xcode & print environment
+        run: |
+          set -euo pipefail
+          echo "Available Xcode installations:"
+          ls -d /Applications/Xcode*.app || true
+          NEWEST_XCODE="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -n "${NEWEST_XCODE}" ]]; then
+            sudo xcode-select -s "${NEWEST_XCODE}/Contents/Developer"
+          fi
+          echo "macOS:   $(sw_vers -productVersion) ($(sw_vers -buildVersion))"
+          echo "Xcode:   $(xcodebuild -version | tr '\n' ' ')"
+          echo "Swift:   $(swift --version | head -n 1)"
+          echo "iOS SDK: $(xcrun --sdk iphoneos --show-sdk-version) ($(xcrun --sdk iphoneos --show-sdk-build-version))"
+
+      - name: Run MasterPassKit unit tests
+        run: swift test --package-path Packages/MasterPassKit
+
+      - name: Build Production scheme (masterpass / Release, unsigned)
+        run: |
+          xcodebuild build \
+            -project masterpass.xcodeproj \
+            -scheme masterpass \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Build Beta scheme (masterpass-beta / BetaRelease, unsigned)
+        run: |
+          xcodebuild build \
+            -project masterpass.xcodeproj \
+            -scheme masterpass-beta \
+            -configuration BetaRelease \
+            -destination "generic/platform=iOS" \
+            -skipPackagePluginValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
