@@ -89,9 +89,14 @@ struct KeychainStoreTests {
     @Test func systemKeychainWhenAvailable() throws {
         let client = SystemKeychainClient()
         let service = "app.masterpass.tests.\(UUID().uuidString)"
-        do { try client.write(Data([1]), service: service, account: "probe", accessibility: .afterFirstUnlockThisDeviceOnly) }
-        catch VaultError.keychain(status: errSecMissingEntitlement) { return }
-        catch VaultError.keychain(status: errSecNotAvailable) { return }
+        do {
+            try client.write(Data([1]), service: service, account: "probe", accessibility: .afterFirstUnlockThisDeviceOnly)
+        } catch {
+            if case .keychain(let status) = error, status == errSecMissingEntitlement || status == errSecNotAvailable {
+                return
+            }
+            throw error
+        }
         do {
             try client.write(Data([2]), service: service, account: "probe", accessibility: .afterFirstUnlockThisDeviceOnly)
             #expect(try client.read(service: service, account: "probe") == Data([2]))

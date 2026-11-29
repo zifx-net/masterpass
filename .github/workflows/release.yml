@@ -32,7 +32,7 @@ concurrency:
 jobs:
   build-and-upload:
     name: Build, Attest & Upload IPA
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 45
 
     steps:
