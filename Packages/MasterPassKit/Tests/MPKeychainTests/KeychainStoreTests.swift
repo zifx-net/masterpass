@@ -62,24 +62,14 @@ struct KeychainStoreTests {
         try cfg.save(c)
         #expect(try cfg.load() == c)
         try s.set(Data("nope".utf8), for: "backup.target")
-        do {
-            _ = try cfg.load()
-            Issue.record("Expected malformed error")
-        } catch {
-            #expect(error == .integrity(.malformed))
-        }
+        #expect(throws: VaultError.integrity(.malformed)) { try cfg.load() }
     }
 
     @Test func biometricUnavailableOffDevice() async throws {
         let slot = SecureEnclaveBiometricSlot(store: KeychainStore(client: InMemoryKeychainClient()))
         #if !os(iOS)
         #expect(!slot.isAvailable)
-        do {
-            try slot.store(SecureBytes(count: 32))
-            Issue.record("Expected invalidState error")
-        } catch let error as VaultError {
-            #expect(error == .invalidState)
-        }
+        #expect(throws: VaultError.invalidState) { try slot.store(SecureBytes(count: 32)) }
         #expect(try await slot.load(reason: "x") == nil)
         try slot.delete()
         #endif
@@ -89,24 +79,15 @@ struct KeychainStoreTests {
     @Test func systemKeychainWhenAvailable() throws {
         let client = SystemKeychainClient()
         let service = "app.masterpass.tests.\(UUID().uuidString)"
-        do {
-            try client.write(Data([1]), service: service, account: "probe", accessibility: .afterFirstUnlockThisDeviceOnly)
-        } catch {
-            if case .keychain(let status) = error, status == errSecMissingEntitlement || status == errSecNotAvailable {
-                return
-            }
-            throw error
-        }
-        do {
-            try client.write(Data([2]), service: service, account: "probe", accessibility: .afterFirstUnlockThisDeviceOnly)
-            #expect(try client.read(service: service, account: "probe") == Data([2]))
-            #expect(try client.accounts(service: service) == ["probe"])
-            try client.remove(service: service, account: "probe")
-            #expect(try client.read(service: service, account: "probe") == nil)
-            #expect(try client.accounts(service: service) == [])
-        } catch {
-            try? client.remove(service: service, account: "probe")
-            throw error
-        }
+        do { try client.write(Data([1]), service: service, account: "probe") }
+        catch VaultError.keychain(status: errSecMissingEntitlement) { return }
+        catch VaultError.keychain(status: errSecNotAvailable) { return }
+        defer { try? client.remove(service: service, account: "probe") }
+        try client.write(Data([2]), service: service, account: "probe")
+        #expect(try client.read(service: service, account: "probe") == Data([2]))
+        #expect(try client.accounts(service: service) == ["probe"])
+        try client.remove(service: service, account: "probe")
+        #expect(try client.read(service: service, account: "probe") == nil)
+        #expect(try client.accounts(service: service) == [])
     }
 }
