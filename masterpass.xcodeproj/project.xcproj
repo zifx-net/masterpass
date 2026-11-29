@@ -137,6 +137,7 @@
         "PRODUCT_BUNDLE_IDENTIFIER[config=Debug]": "net.zifx.masterpass",
         "PRODUCT_BUNDLE_IDENTIFIER[config=Release]": "net.zifx.masterpass",
         "PRODUCT_NAME": "$(TARGET_NAME)",
+        "PROVISIONING_PROFILE_SPECIFIER": "$(MP_PROVISIONING_PROFILE_SPECIFIER)",
         "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
         "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
