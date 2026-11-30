@@ -1,6 +1,16 @@
-# MasterPass
+<p align="center">
+  <img src="./.github/assets/icon.svg" alt="MasterPass" width="112" height="112">
+</p>
 
-[English](./README.md) | **简体中文**
+<h1 align="center">MasterPass</h1>
+
+<p align="center">
+  <a href="./README.md">English</a> ·
+  <strong>简体中文</strong> ·
+  <a href="./README.zh-TW.md">繁體中文</a> ·
+  <a href="./README.ja.md">日本語</a> ·
+  <a href="./README.ko.md">한국어</a>
+</p>
 
 > **⚠️ 许可重要声明（Source-Available · 非开源）**
 >
