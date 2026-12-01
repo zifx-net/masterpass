@@ -43,9 +43,20 @@ public final class OTPListModel {
 
     public init(ctx: VaultContext) { self.ctx = ctx }
 
-    public var sortOrder: ItemSortOrder { ctx.settings.otpSort }
+    /// Favorites always stay in name order (unaffected by the global list sort setting).
     public var favorites: [OTPRow] { rows.filter { $0.entry.favorite } }
-    public var others: [OTPRow] { rows }
+    /// Full list ordered according to `ctx.settings.listSort`.
+    public var others: [OTPRow] {
+        switch ctx.settings.listSort {
+        case .name: rows
+        case .updatedAt:
+            rows.sorted {
+                if $0.item.updatedAt != $1.item.updatedAt { return $0.item.updatedAt > $1.item.updatedAt }
+                let cmp = $0.entry.issuer.localizedStandardCompare($1.entry.issuer)
+                return cmp == .orderedSame ? $0.id.description < $1.id.description : cmp == .orderedAscending
+            }
+        }
+    }
 
     public func load() async {
         do {
@@ -56,14 +67,11 @@ public final class OTPListModel {
                       case .totp(let s)? = try await ctx.env.reveal(item.id, in: ctx.session) else { continue }
                 out.append(OTPRow(id: item.id, item: item, entry: e, seed: s.seed))
             }
-            rows = sorted(out)
+            rows = out.sorted {
+                let cmp = $0.entry.issuer.localizedStandardCompare($1.entry.issuer)
+                return cmp == .orderedSame ? $0.id.description < $1.id.description : cmp == .orderedAscending
+            }
         } catch { ctx.hud.error(error) }
-    }
-
-    public func setSortOrder(_ order: ItemSortOrder) async {
-        guard ctx.settings.otpSort != order else { return }
-        await ctx.updateSettings { $0.otpSort = order }
-        rows = sorted(rows)
     }
 
     public func toggleFavorite(_ row: OTPRow) async {
@@ -73,21 +81,6 @@ public final class OTPListModel {
         item.payload = .totp(entry)
         await ctx.perform { try await ctx.env.save(item, secret: nil, in: ctx.session) }
         await load()
-    }
-
-    private func sorted(_ list: [OTPRow]) -> [OTPRow] {
-        switch sortOrder {
-        case .name:
-            list.sorted {
-                let cmp = $0.entry.issuer.localizedStandardCompare($1.entry.issuer)
-                return cmp == .orderedSame ? $0.id.description < $1.id.description : cmp == .orderedAscending
-            }
-        case .updatedAt:
-            list.sorted {
-                if $0.item.updatedAt != $1.item.updatedAt { return $0.item.updatedAt > $1.item.updatedAt }
-                return $0.entry.issuer.localizedStandardCompare($1.entry.issuer) == .orderedAscending
-            }
-        }
     }
 
     public func copy(_ row: OTPRow, at date: Date) { ctx.copy(row.codeToCopy(at: date), label: L("验证码")) }

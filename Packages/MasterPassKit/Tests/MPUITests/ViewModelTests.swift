@@ -341,36 +341,38 @@ import MPOTP
         #expect(h.app.phase == .unlocked)
     }
 
-    @Test func loginSortOrderSwitchesAndPersistsAcrossLock() async throws {
+    @Test func globalSortAffectsLoginAllListWithoutChangingFavoritesOrder() async throws {
         let h = Harness()
         let ctx = await h.unlocked()
-        let b = try await h.addLogin("Bravo", in: ctx)
+        let b = try await h.addLogin("Bravo", favorite: true, in: ctx)
         h.clock.advance(10)
-        _ = try await h.addLogin("Alpha", in: ctx)
+        _ = try await h.addLogin("Alpha", favorite: true, in: ctx)
 
         let list = LoginListModel(ctx: ctx)
         await list.load()
-        #expect(list.sortOrder == .name)
+        #expect(ctx.settings.listSort == .name)
+        #expect(list.favorites.map(\.title) == ["Alpha", "Bravo"])
         #expect(list.others.map(\.title) == ["Alpha", "Bravo"])
 
-        await list.setSortOrder(.updatedAt)
-        #expect(list.sortOrder == .updatedAt)
-        #expect(list.others.map(\.title) == ["Alpha", "Bravo"])
-
-        // Editing Bravo advances its updatedAt so it moves ahead of Alpha in modified-time sort.
+        // Editing Bravo advances its updatedAt, then switching global sort in Settings to updatedAt
+        // reorders "全部" (others) immediately while keeping "收藏" (favorites) in name order.
         h.clock.advance(10)
         try await h.env.save(b, secret: nil, in: ctx.session)
         await list.load()
+        let settings = SettingsModel(ctx: ctx)
+        await settings.update { $0.listSort = .updatedAt }
         #expect(list.others.map(\.title) == ["Bravo", "Alpha"])
+        #expect(list.favorites.map(\.title) == ["Alpha", "Bravo"])
 
-        // Lock and unlock: sort order preference must be remembered.
+        // Lock and unlock: global sort preference must be remembered.
         await h.app.lock()
         await h.app.unlock(password: "password123")
         let reopened = try #require(h.app.context)
         let list2 = LoginListModel(ctx: reopened)
         await list2.load()
-        #expect(list2.sortOrder == .updatedAt)
+        #expect(reopened.settings.listSort == .updatedAt)
         #expect(list2.others.map(\.title) == ["Bravo", "Alpha"])
+        #expect(list2.favorites.map(\.title) == ["Alpha", "Bravo"])
     }
 
     @Test func navigationMemoryPreservedAcrossLockAndClearedOnRestore() async {
@@ -548,7 +550,7 @@ import MPOTP
 
         let list = OTPListModel(ctx: ctx)
         await list.load()
-        #expect(list.sortOrder == .name)
+        #expect(ctx.settings.listSort == .name)
         #expect(list.others.map(\.entry.issuer) == ["Alpha", "Zeta"])
         #expect(list.favorites.map(\.entry.issuer) == ["Zeta"])
 
@@ -558,29 +560,42 @@ import MPOTP
         await list.toggleFavorite(alpha)
         #expect(list.favorites.map(\.entry.issuer) == ["Alpha", "Zeta"])
 
-        // Switch sort order to updatedAt (Alpha was updated most recently when favorited).
-        await list.setSortOrder(.updatedAt)
-        #expect(list.sortOrder == .updatedAt)
+        // Switch global sort order in Settings to updatedAt:
+        // "全部" (others) reflects modified time (Alpha newest), while "收藏" stays in name order.
+        let settings = SettingsModel(ctx: ctx)
+        await settings.update { $0.listSort = .updatedAt }
         #expect(list.others.map(\.entry.issuer) == ["Alpha", "Zeta"])
+        #expect(list.favorites.map(\.entry.issuer) == ["Alpha", "Zeta"])
 
-        // Toggle favorite on Zeta via detail model -> Zeta becomes most recently modified.
+        // Update Zeta's issuer via edit while keeping it favorited -> Zeta becomes newest in "全部",
+        // while "收藏" stays unaffected in alphabetical order.
         let zeta = try #require(list.others.first { $0.entry.issuer == "Zeta" })
+        h.clock.advance(10)
+        let editZeta = OTPAddModel(ctx: ctx, editing: zeta.id)
+        await editZeta.load()
+        editZeta.issuer = "Zeta2"
+        #expect(await editZeta.save() == 1)
+        await list.load()
+        #expect(list.others.map(\.entry.issuer) == ["Zeta2", "Alpha"])
+        #expect(list.favorites.map(\.entry.issuer) == ["Alpha", "Zeta2"])
+
+        // Unfavorite Zeta2 via detail model.
         h.clock.advance(10)
         let detail = OTPDetailModel(id: zeta.id, ctx: ctx)
         await detail.load()
         await detail.toggleFavorite()
         await list.load()
         #expect(list.favorites.map(\.entry.issuer) == ["Alpha"])
-        #expect(list.others.map(\.entry.issuer) == ["Zeta", "Alpha"])
+        #expect(list.others.map(\.entry.issuer) == ["Zeta2", "Alpha"])
 
-        // Lock and unlock: OTP sort order and favorites must both persist.
+        // Lock and unlock: global sort order and favorites must both persist.
         await h.app.lock()
         await h.app.unlock(password: "password123")
         let reopened = try #require(h.app.context)
         let list2 = OTPListModel(ctx: reopened)
         await list2.load()
-        #expect(list2.sortOrder == .updatedAt)
-        #expect(list2.others.map(\.entry.issuer) == ["Zeta", "Alpha"])
+        #expect(reopened.settings.listSort == .updatedAt)
+        #expect(list2.others.map(\.entry.issuer) == ["Zeta2", "Alpha"])
         #expect(list2.favorites.map(\.entry.issuer) == ["Alpha"])
     }
 

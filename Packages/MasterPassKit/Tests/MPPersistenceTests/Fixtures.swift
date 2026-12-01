@@ -65,7 +65,7 @@ enum Samples {
     static let note = Payload.note(Note(title: "Wifi", pinned: true))
     static let setting = Payload.setting(AppSettings(autoLock: .oneHour, lockOnBackground: false,
                                                      clipboardClear: .never, appearance: .dark, faceIDEnabled: false,
-                                                     loginSort: .updatedAt, otpSort: .updatedAt))
+                                                     listSort: .updatedAt))
     static let all: [Payload] = [login, totp, wallet, note, setting]
 
     static let secrets: [SecretPayload] = [

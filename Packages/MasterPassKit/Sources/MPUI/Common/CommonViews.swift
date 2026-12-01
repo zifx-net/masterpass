@@ -78,24 +78,6 @@ struct ItemRowView: View {
     }
 }
 
-/// Toolbar menu for selecting and persisting list sort order ("按名称" / "按修改时间").
-struct SortMenu: View {
-    let selection: ItemSortOrder
-    let onSelect: (ItemSortOrder) -> Void
-
-    var body: some View {
-        Menu {
-            Picker("排序方式", selection: Binding(get: { selection }, set: onSelect)) {
-                Label("按名称", systemImage: "textformat.abc").tag(ItemSortOrder.name)
-                Label("按修改时间", systemImage: "clock").tag(ItemSortOrder.updatedAt)
-            }
-        } label: {
-            Image(systemName: "arrow.up.arrow.down")
-                .accessibilityLabel("排序方式")
-        }
-    }
-}
-
 /// Hides content while the screen is captured / recorded and warns if a screenshot is taken (F-3).
 struct CaptureShield: ViewModifier {
     @State private var captured = UIScreen.main.isCaptured

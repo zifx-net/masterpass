@@ -108,6 +108,10 @@ struct SettingsTab: View {
 
     private var generalSection: some View {
         Section {
+            Picker(selection: binding(\.listSort)) {
+                Text("按名称").tag(ItemSortOrder.name)
+                Text("按修改时间").tag(ItemSortOrder.updatedAt)
+            } label: { SettingsLabel("排序方式", systemImage: "arrow.up.arrow.down", color: .teal) }
             Picker(selection: binding(\.appearance)) {
                 Text("跟随系统").tag(Appearance.system)
                 Text("浅色").tag(Appearance.light)

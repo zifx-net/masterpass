@@ -180,16 +180,15 @@ public struct AppSettings: Sendable, Equatable, Codable {
     public var clipboardClear: ClipboardClear
     public var appearance: Appearance
     public var faceIDEnabled: Bool
-    public var loginSort: ItemSortOrder
-    public var otpSort: ItemSortOrder
+    public var listSort: ItemSortOrder
 
     public init(generator: GeneratorRules = .default, autoLock: AutoLockInterval = .fiveMinutes,
                 lockOnBackground: Bool = false, clipboardClear: ClipboardClear = .oneMinute,
                 appearance: Appearance = .system, faceIDEnabled: Bool = true,
-                loginSort: ItemSortOrder = .name, otpSort: ItemSortOrder = .name) {
+                listSort: ItemSortOrder = .name) {
         self.generator = generator; self.autoLock = autoLock; self.lockOnBackground = lockOnBackground
         self.clipboardClear = clipboardClear; self.appearance = appearance; self.faceIDEnabled = faceIDEnabled
-        self.loginSort = loginSort; self.otpSort = otpSort
+        self.listSort = listSort
     }
 
     public static let `default` = AppSettings()

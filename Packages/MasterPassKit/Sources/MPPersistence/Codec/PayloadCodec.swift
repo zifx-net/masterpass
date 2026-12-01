@@ -168,18 +168,18 @@ struct NoteCodec: WireCodec {
 
 struct SettingCodec: WireCodec {
     static let typeName = "setting"
-    let knownKeys: Set<String> = ["gen", "lock", "lock_bg", "clip", "look", "faceid", "login_sort", "otp_sort"]
+    let knownKeys: Set<String> = ["gen", "lock", "lock_bg", "clip", "look", "faceid", "list_sort", "login_sort", "otp_sort"]
 
     struct Wire: Codable {
         var gen: GeneratorRules?; var lock: AutoLockInterval?; var lock_bg: Bool?
         var clip: ClipboardClear?; var look: Appearance?; var faceid: Bool?
-        var login_sort: ItemSortOrder?; var otp_sort: ItemSortOrder?
+        var list_sort: ItemSortOrder?; var login_sort: ItemSortOrder?; var otp_sort: ItemSortOrder?
     }
 
     func wire(_ payload: Payload) -> Wire? {
         guard case .setting(let s) = payload else { return nil }
         return Wire(gen: s.generator, lock: s.autoLock, lock_bg: s.lockOnBackground, clip: s.clipboardClear,
-                    look: s.appearance, faceid: s.faceIDEnabled, login_sort: s.loginSort, otp_sort: s.otpSort)
+                    look: s.appearance, faceid: s.faceIDEnabled, list_sort: s.listSort)
     }
 
     func payload(_ w: Wire) -> Payload {
@@ -188,6 +188,6 @@ struct SettingCodec: WireCodec {
                                     lockOnBackground: w.lock_bg ?? d.lockOnBackground,
                                     clipboardClear: w.clip ?? d.clipboardClear, appearance: w.look ?? d.appearance,
                                     faceIDEnabled: w.faceid ?? d.faceIDEnabled,
-                                    loginSort: w.login_sort ?? d.loginSort, otpSort: w.otp_sort ?? d.otpSort))
+                                    listSort: w.list_sort ?? w.login_sort ?? d.listSort))
     }
 }

@@ -43,13 +43,6 @@ struct OTPTab: View {
             SearchableTabContent(search: search, destination: { OTPListModel.Route.item($0.id) }) { list }
                 .globalSearch(search)
                 .tabRoot("验证码", tabBarVisible: model.router.path.isEmpty)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        SortMenu(selection: model.sortOrder) { order in
-                            Task { await model.setSortOrder(order) }
-                        }
-                    }
-                }
                 .floatingButton("添加验证码") { model.router.present(.add) }
                 .navigationDestination(for: OTPListModel.Route.self) { route in
                     switch route {

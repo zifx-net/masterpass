@@ -24,13 +24,6 @@ struct LoginsTab: View {
                 row.kind == .login ? LoginRoute.detail(row.id) : LoginRoute.item(row.id)
             }) { list }
                 .tabRoot("密码", tabBarVisible: model.router.path.isEmpty)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        SortMenu(selection: model.sortOrder) { order in
-                            Task { await model.setSortOrder(order) }
-                        }
-                    }
-                }
                 .globalSearch(search)
                 .floatingButton("新建密码") { model.router.present(.edit(nil)) }
                 .navigationDestination(for: LoginRoute.self) { route in

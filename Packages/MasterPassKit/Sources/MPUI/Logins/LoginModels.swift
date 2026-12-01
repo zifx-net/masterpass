@@ -22,37 +22,30 @@ public final class LoginListModel {
 
     public init(ctx: VaultContext) { self.ctx = ctx }
 
-    public var sortOrder: ItemSortOrder { ctx.settings.loginSort }
+    /// Favorites always stay in name order (unaffected by the global list sort setting).
     public var favorites: [ItemRow] { rows.filter(\.favorite) }
-    public var others: [ItemRow] { rows }
-
-    public func load() async {
-        do {
-            let loaded = try await ctx.env.list(ItemQuery.live.kinds([.login]), in: ctx.session)
-                .map(ItemRow.init)
-            rows = sorted(loaded)
-        } catch { ctx.hud.error(error) }
-    }
-
-    public func setSortOrder(_ order: ItemSortOrder) async {
-        guard ctx.settings.loginSort != order else { return }
-        await ctx.updateSettings { $0.loginSort = order }
-        rows = sorted(rows)
-    }
-
-    private func sorted(_ list: [ItemRow]) -> [ItemRow] {
-        switch sortOrder {
-        case .name:
-            list.sorted {
+    /// Full list ordered according to `ctx.settings.listSort`.
+    public var others: [ItemRow] {
+        switch ctx.settings.listSort {
+        case .name: rows
+        case .updatedAt:
+            rows.sorted {
+                if $0.item.updatedAt != $1.item.updatedAt { return $0.item.updatedAt > $1.item.updatedAt }
                 let cmp = $0.title.localizedStandardCompare($1.title)
                 return cmp == .orderedSame ? $0.id.description < $1.id.description : cmp == .orderedAscending
             }
-        case .updatedAt:
-            list.sorted {
-                if $0.item.updatedAt != $1.item.updatedAt { return $0.item.updatedAt > $1.item.updatedAt }
-                return $0.title.localizedStandardCompare($1.title) == .orderedAscending
-            }
         }
+    }
+
+    public func load() async {
+        do {
+            rows = try await ctx.env.list(ItemQuery.live.kinds([.login]), in: ctx.session)
+                .map(ItemRow.init)
+                .sorted {
+                    let cmp = $0.title.localizedStandardCompare($1.title)
+                    return cmp == .orderedSame ? $0.id.description < $1.id.description : cmp == .orderedAscending
+                }
+        } catch { ctx.hud.error(error) }
     }
 
     public func copyPassword(_ id: ItemID) async {
