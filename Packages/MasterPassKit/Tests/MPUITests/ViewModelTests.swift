@@ -1061,5 +1061,12 @@ import MPOTP
                                      repositoryURLString: "https://github.com/acme/masterpass")
         #expect(tagged.displayTag == "v1.2.3")
         #expect(tagged.commitURL?.absoluteString == "https://github.com/acme/masterpass/commit/a1b2c3d4e5f6")
+
+        #expect(BuildProvenance.privacyPolicyURL(for: ["en"])?.absoluteString == "https://masterpass.zifx.net/privacy.html?lang=en")
+        #expect(BuildProvenance.privacyPolicyURL(for: ["zh-Hans"])?.absoluteString == "https://masterpass.zifx.net/privacy.html?lang=zh-Hans")
+        #expect(BuildProvenance.privacyPolicyURL(for: ["zh-Hant-TW"])?.absoluteString == "https://masterpass.zifx.net/privacy.html?lang=zh-Hant")
+        #expect(BuildProvenance.privacyPolicyURL(for: ["ja"])?.absoluteString == "https://masterpass.zifx.net/privacy.html?lang=ja")
+        #expect(BuildProvenance.privacyPolicyURL(for: ["ko"])?.absoluteString == "https://masterpass.zifx.net/privacy.html?lang=ko")
+        #expect(BuildProvenance.privacyPolicyURL(for: ["fr"])?.absoluteString == "https://masterpass.zifx.net/privacy.html?lang=en")
     }
 }

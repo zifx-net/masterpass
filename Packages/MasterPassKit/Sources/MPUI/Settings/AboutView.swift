@@ -76,6 +76,15 @@ struct AboutView: View {
             }
 
             Section("许可说明") {
+                if let privacyURL = BuildProvenance.privacyPolicyURL() {
+                    Link(destination: privacyURL) {
+                        HStack {
+                            Text("隐私政策")
+                            Spacer()
+                            Image(systemName: "arrow.up.right.square").foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 Text("本项目采用 Source-Available 双许可（非开源）：支持个人非商用学习与源码核验，任何商业用途须事先联系作者获取书面授权。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
