@@ -4,6 +4,7 @@ import MPDomain
 
 struct LoginEditView: View {
     @State var model: LoginEditModel
+    var onCreated: ((ItemID) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var confirmDiscard = false
     @State private var showRules = false
@@ -33,7 +34,15 @@ struct LoginEditView: View {
                     Button("取消") { if model.hasChanges { confirmDiscard = true } else { dismiss() } }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("存储") { Task { if await model.save() { dismiss() } } }.disabled(!model.canSave)
+                    Button("存储") {
+                        Task {
+                            if await model.save() {
+                                if model.isNew, let createdID = model.savedID { onCreated?(createdID) }
+                                dismiss()
+                            }
+                        }
+                    }
+                    .disabled(!model.canSave)
                 }
             }
             .interactiveDismissDisabled(model.hasChanges)

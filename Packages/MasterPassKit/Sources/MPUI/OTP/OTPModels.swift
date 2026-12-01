@@ -43,6 +43,10 @@ public final class OTPListModel {
 
     public init(ctx: VaultContext) { self.ctx = ctx }
 
+    public var sortOrder: ItemSortOrder { ctx.settings.otpSort }
+    public var favorites: [OTPRow] { rows.filter { $0.entry.favorite } }
+    public var others: [OTPRow] { rows }
+
     public func load() async {
         do {
             let items = try await ctx.env.list(ItemQuery.live.kinds([.totp]), in: ctx.session)
@@ -52,8 +56,38 @@ public final class OTPListModel {
                       case .totp(let s)? = try await ctx.env.reveal(item.id, in: ctx.session) else { continue }
                 out.append(OTPRow(id: item.id, item: item, entry: e, seed: s.seed))
             }
-            rows = out.sorted { $0.entry.issuer.localizedStandardCompare($1.entry.issuer) == .orderedAscending }
+            rows = sorted(out)
         } catch { ctx.hud.error(error) }
+    }
+
+    public func setSortOrder(_ order: ItemSortOrder) async {
+        guard ctx.settings.otpSort != order else { return }
+        await ctx.updateSettings { $0.otpSort = order }
+        rows = sorted(rows)
+    }
+
+    public func toggleFavorite(_ row: OTPRow) async {
+        guard case .totp(var entry) = row.item.payload else { return }
+        entry.favorite.toggle()
+        var item = row.item
+        item.payload = .totp(entry)
+        await ctx.perform { try await ctx.env.save(item, secret: nil, in: ctx.session) }
+        await load()
+    }
+
+    private func sorted(_ list: [OTPRow]) -> [OTPRow] {
+        switch sortOrder {
+        case .name:
+            list.sorted {
+                let cmp = $0.entry.issuer.localizedStandardCompare($1.entry.issuer)
+                return cmp == .orderedSame ? $0.id.description < $1.id.description : cmp == .orderedAscending
+            }
+        case .updatedAt:
+            list.sorted {
+                if $0.item.updatedAt != $1.item.updatedAt { return $0.item.updatedAt > $1.item.updatedAt }
+                return $0.entry.issuer.localizedStandardCompare($1.entry.issuer) == .orderedAscending
+            }
+        }
     }
 
     public func copy(_ row: OTPRow, at date: Date) { ctx.copy(row.codeToCopy(at: date), label: L("验证码")) }
@@ -81,8 +115,10 @@ public final class OTPAddModel {
     public var digits = 6
     public var period = 30
     public var steam = false
+    public var favorite = false
     public var uri = ""
     public private(set) var errorMessage: String?
+    public private(set) var savedIDs: [ItemID] = []
     let ctx: VaultContext
     /// Existing TOTP being edited; `nil` when adding.
     public let editingID: ItemID?
@@ -119,7 +155,7 @@ public final class OTPAddModel {
     public func fill(entry e: TOTPEntry, seed: Data) {
         mode = .manual
         issuer = e.issuer; account = e.account; algorithm = e.algorithm; digits = e.digits
-        period = e.period; steam = e.style == .steam; secret = Base32.encode(seed)
+        period = e.period; steam = e.style == .steam; favorite = e.favorite; secret = Base32.encode(seed)
     }
 
     /// Parses the current input into entries (no persistence).
@@ -130,7 +166,7 @@ public final class OTPAddModel {
             guard OTPAuthURI.secretRange.contains(seed.count) else { throw OTPError.invalidSecret }
             let entry = TOTPEntry(issuer: issuer.trimmingCharacters(in: .whitespaces), account: account,
                                   algorithm: algorithm, digits: steam ? 5 : digits, period: period,
-                                  style: steam ? .steam : .numeric)
+                                  style: steam ? .steam : .numeric, favorite: favorite)
             return [(entry, seed)]
         case .uri:
             let text = uri.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -154,8 +190,20 @@ public final class OTPAddModel {
         uri = text
     }
 
+    /// Live preview entries parsed from the current secret or URI input (empty while incomplete or invalid).
+    public var previewEntries: [(entry: TOTPEntry, seed: Data)] {
+        (try? parsed()) ?? []
+    }
+
+    /// Copies a live preview code (switching to the next code in the last 3 seconds, matching list behavior).
+    public func copyPreview(_ item: (entry: TOTPEntry, seed: Data), at date: Date) {
+        let w = TOTPGenerator.window(for: item.entry, seed: item.seed, at: date)
+        ctx.copy(w.secondsRemaining <= 3 ? w.next : w.current, label: L("验证码"))
+    }
+
     /// Saves all parsed entries (or the edited one); returns how many were written (0 on error).
     public func save() async -> Int {
+        savedIDs = []
         let entries: [(entry: TOTPEntry, seed: Data)]
         do { entries = try parsed() } catch {
             errorMessage = ErrorPresenter.message(for: error)
@@ -164,21 +212,26 @@ public final class OTPAddModel {
         if let original, case .totp(let old) = original.payload, let first = entries.first {
             var entry = first.entry
             entry.linkedLogin = old.linkedLogin
+            if mode == .uri { entry.favorite = old.favorite }
             var item = original
             item.payload = .totp(entry)
             let ok = await ctx.perform { try await ctx.env.save(item, secret: .totp(TOTPSecret(seed: first.seed)), in: ctx.session) }
-            if ok { ctx.hud.show(L("已存储")) }
+            if ok {
+                savedIDs = [item.id]
+                ctx.hud.show(L("已存储"))
+            }
             return ok ? 1 : 0
         }
-        var count = 0
+        var created: [ItemID] = []
         for (entry, seed) in entries {
             let item = Item(createdAt: ctx.env.clock.now, payload: .totp(entry))
             if await ctx.perform({ try await ctx.env.save(item, secret: .totp(TOTPSecret(seed: seed)), in: ctx.session) }) {
-                count += 1
+                created.append(item.id)
             }
         }
-        if count > 0 { ctx.hud.show(count == 1 ? L("已添加验证码") : L("已导入 \(count) 个验证码")) }
-        return count
+        savedIDs = created
+        if !created.isEmpty { ctx.hud.show(created.count == 1 ? L("已添加验证码") : L("已导入 \(created.count) 个验证码")) }
+        return created.count
     }
 }
 
@@ -202,6 +255,15 @@ public final class OTPDetailModel {
     }
 
     public func copy(at date: Date) { if let row { ctx.copy(row.codeToCopy(at: date), label: L("验证码")) } }
+
+    public func toggleFavorite() async {
+        guard let row, case .totp(var entry) = row.item.payload else { return }
+        entry.favorite.toggle()
+        var item = row.item
+        item.payload = .totp(entry)
+        await ctx.perform { try await ctx.env.save(item, secret: nil, in: ctx.session) }
+        await load()
+    }
 
     /// Migration URI for exporting this entry (F-24).
     public func exportURI() async -> String? {

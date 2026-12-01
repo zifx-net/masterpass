@@ -100,22 +100,23 @@ struct LoginCodec: WireCodec {
 
 struct TOTPCodec: WireCodec {
     static let typeName = "totp"
-    let knownKeys: Set<String> = ["issuer", "acct", "alg", "digits", "period", "style", "login_id"]
+    let knownKeys: Set<String> = ["issuer", "acct", "alg", "digits", "period", "style", "login_id", "fav"]
 
     struct Wire: Codable {
         var issuer: String; var acct: String?; var alg: OTPAlgorithm?; var digits: Int?
-        var period: Int?; var style: OTPStyle?; var login_id: String?
+        var period: Int?; var style: OTPStyle?; var login_id: String?; var fav: Bool?
     }
 
     func wire(_ payload: Payload) -> Wire? {
         guard case .totp(let t) = payload else { return nil }
         return Wire(issuer: t.issuer, acct: t.account, alg: t.algorithm, digits: t.digits, period: t.period,
-                    style: t.style, login_id: t.linkedLogin?.description)
+                    style: t.style, login_id: t.linkedLogin?.description, fav: t.favorite)
     }
 
     func payload(_ w: Wire) -> Payload {
         .totp(TOTPEntry(issuer: w.issuer, account: w.acct ?? "", algorithm: w.alg ?? .sha1, digits: w.digits ?? 6,
-                        period: w.period ?? 30, style: w.style ?? .numeric, linkedLogin: ItemID(wire: w.login_id)))
+                        period: w.period ?? 30, style: w.style ?? .numeric, linkedLogin: ItemID(wire: w.login_id),
+                        favorite: w.fav ?? false))
     }
 }
 
@@ -167,17 +168,18 @@ struct NoteCodec: WireCodec {
 
 struct SettingCodec: WireCodec {
     static let typeName = "setting"
-    let knownKeys: Set<String> = ["gen", "lock", "lock_bg", "clip", "look", "faceid"]
+    let knownKeys: Set<String> = ["gen", "lock", "lock_bg", "clip", "look", "faceid", "login_sort", "otp_sort"]
 
     struct Wire: Codable {
         var gen: GeneratorRules?; var lock: AutoLockInterval?; var lock_bg: Bool?
         var clip: ClipboardClear?; var look: Appearance?; var faceid: Bool?
+        var login_sort: ItemSortOrder?; var otp_sort: ItemSortOrder?
     }
 
     func wire(_ payload: Payload) -> Wire? {
         guard case .setting(let s) = payload else { return nil }
         return Wire(gen: s.generator, lock: s.autoLock, lock_bg: s.lockOnBackground, clip: s.clipboardClear,
-                    look: s.appearance, faceid: s.faceIDEnabled)
+                    look: s.appearance, faceid: s.faceIDEnabled, login_sort: s.loginSort, otp_sort: s.otpSort)
     }
 
     func payload(_ w: Wire) -> Payload {
@@ -185,6 +187,7 @@ struct SettingCodec: WireCodec {
         return .setting(AppSettings(generator: w.gen ?? d.generator, autoLock: w.lock ?? d.autoLock,
                                     lockOnBackground: w.lock_bg ?? d.lockOnBackground,
                                     clipboardClear: w.clip ?? d.clipboardClear, appearance: w.look ?? d.appearance,
-                                    faceIDEnabled: w.faceid ?? d.faceIDEnabled))
+                                    faceIDEnabled: w.faceid ?? d.faceIDEnabled,
+                                    loginSort: w.login_sort ?? d.loginSort, otpSort: w.otp_sort ?? d.otpSort))
     }
 }

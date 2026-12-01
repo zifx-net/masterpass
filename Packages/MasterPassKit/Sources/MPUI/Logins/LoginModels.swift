@@ -22,15 +22,37 @@ public final class LoginListModel {
 
     public init(ctx: VaultContext) { self.ctx = ctx }
 
+    public var sortOrder: ItemSortOrder { ctx.settings.loginSort }
     public var favorites: [ItemRow] { rows.filter(\.favorite) }
     public var others: [ItemRow] { rows }
 
     public func load() async {
         do {
-            rows = try await ctx.env.list(ItemQuery.live.kinds([.login]), in: ctx.session)
+            let loaded = try await ctx.env.list(ItemQuery.live.kinds([.login]), in: ctx.session)
                 .map(ItemRow.init)
-                .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+            rows = sorted(loaded)
         } catch { ctx.hud.error(error) }
+    }
+
+    public func setSortOrder(_ order: ItemSortOrder) async {
+        guard ctx.settings.loginSort != order else { return }
+        await ctx.updateSettings { $0.loginSort = order }
+        rows = sorted(rows)
+    }
+
+    private func sorted(_ list: [ItemRow]) -> [ItemRow] {
+        switch sortOrder {
+        case .name:
+            list.sorted {
+                let cmp = $0.title.localizedStandardCompare($1.title)
+                return cmp == .orderedSame ? $0.id.description < $1.id.description : cmp == .orderedAscending
+            }
+        case .updatedAt:
+            list.sorted {
+                if $0.item.updatedAt != $1.item.updatedAt { return $0.item.updatedAt > $1.item.updatedAt }
+                return $0.title.localizedStandardCompare($1.title) == .orderedAscending
+            }
+        }
     }
 
     public func copyPassword(_ id: ItemID) async {
@@ -209,6 +231,7 @@ public final class LoginEditModel {
     public let twoFactor: OTPAddModel
     public private(set) var saving = false
     public private(set) var errorMessage: String?
+    public private(set) var savedID: ItemID?
 
     public let id: ItemID?
     let ctx: VaultContext
@@ -282,6 +305,7 @@ public final class LoginEditModel {
             return false
         }
         errorMessage = nil
+        savedID = nil
         saving = true; defer { saving = false }
         let loginItem = makeLoginItem(title: cleanTitle)
         let secret = makeSecret()
@@ -289,6 +313,7 @@ public final class LoginEditModel {
         return await ctx.perform {
             let saved = try await ctx.env.save(loginItem, secret: .login(secret), in: ctx.session)
             try await self.persistTwoFactor(otp, existing: existing, login: saved.id)
+            self.savedID = saved.id
             ctx.hud.show(L("已存储"))
         }
     }
@@ -319,6 +344,7 @@ public final class LoginEditModel {
         }
         var entry = otp.entry
         entry.linkedLogin = login
+        if case .totp(let old)? = existing?.payload { entry.favorite = old.favorite }
         let item = Item(id: existing?.id ?? ItemID(), createdAt: existing?.createdAt ?? ctx.env.clock.now, payload: .totp(entry))
         let saved = try await ctx.env.save(item, secret: .totp(TOTPSecret(seed: otp.seed)), in: ctx.session)
         if existing == nil { try await ctx.env.link(login: login, totp: saved.id, in: ctx.session) }

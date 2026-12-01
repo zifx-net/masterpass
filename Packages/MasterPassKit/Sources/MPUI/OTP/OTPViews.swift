@@ -43,6 +43,13 @@ struct OTPTab: View {
             SearchableTabContent(search: search, destination: { OTPListModel.Route.item($0.id) }) { list }
                 .globalSearch(search)
                 .tabRoot("验证码", tabBarVisible: model.router.path.isEmpty)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        SortMenu(selection: model.sortOrder) { order in
+                            Task { await model.setSortOrder(order) }
+                        }
+                    }
+                }
                 .floatingButton("添加验证码") { model.router.present(.add) }
                 .navigationDestination(for: OTPListModel.Route.self) { route in
                     switch route {
@@ -58,8 +65,12 @@ struct OTPTab: View {
         .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
         .sheet(item: $router.sheet, onDismiss: { Task { await model.load() } }) { sheet in
             switch sheet {
-            case .add: OTPAddView(model: OTPAddModel(ctx: ctx))
-            case .edit(let id): OTPAddView(model: OTPAddModel(ctx: ctx, editing: id))
+            case .add:
+                OTPAddView(model: OTPAddModel(ctx: ctx)) { createdID in
+                    model.router.push(.detail(createdID))
+                }
+            case .edit(let id):
+                OTPAddView(model: OTPAddModel(ctx: ctx, editing: id))
             }
         }
         .confirmationDialog("删除验证码前，请先在对应网站上关闭两步验证，否则可能无法登录。",
@@ -73,9 +84,24 @@ struct OTPTab: View {
 
     private var list: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            List(model.rows) { row in rowView(row, date: context.date) }
-                .mpList()
-                .safeAreaPadding(.bottom, 72)
+            List {
+                if !model.rows.isEmpty {
+                    if model.favorites.isEmpty {
+                        Section("全部 · \(model.others.count)") {
+                            ForEach(model.others) { rowView($0, date: context.date) }
+                        }
+                    } else {
+                        Section("收藏") {
+                            ForEach(model.favorites) { rowView($0, date: context.date) }
+                        }
+                        Section("全部 · \(model.others.count)") {
+                            ForEach(model.others) { rowView($0, date: context.date) }
+                        }
+                    }
+                }
+            }
+            .mpList()
+            .safeAreaPadding(.bottom, 72)
         }
         .emptyState(model.rows.isEmpty, "还没有验证码", systemImage: "clock.badge.checkmark")
         .refreshable { await model.load() }
@@ -86,7 +112,12 @@ struct OTPTab: View {
         return HStack(spacing: Metrics.rowSpacing) {
             Avatar(text: row.entry.issuer)
             VStack(alignment: .leading, spacing: Metrics.textSpacing) {
-                Text(row.entry.issuer.isEmpty ? L("未命名") : row.entry.issuer).font(.subheadline)
+                HStack(spacing: 4) {
+                    Text(row.entry.issuer.isEmpty ? L("未命名") : row.entry.issuer).font(.subheadline)
+                    if row.entry.favorite {
+                        Image(systemName: "star.fill").foregroundStyle(.yellow).font(.caption2)
+                    }
+                }
                 Text(OTPFormatting.group(w.current))
                     .font(.system(.title2, design: .monospaced).weight(.semibold))
                     .monospacedDigit()
@@ -106,10 +137,16 @@ struct OTPTab: View {
             Button { Task { await model.archive(row.id) } } label: { Label("归档", systemImage: "archivebox") }.tint(.indigo)
         }
         .swipeActions(edge: .leading) {
+            Button { Task { await model.toggleFavorite(row) } } label: {
+                Label(row.entry.favorite ? "取消收藏" : "收藏", systemImage: row.entry.favorite ? "star.slash" : "star")
+            }.tint(.yellow)
             Button { model.router.present(.edit(row.id)) } label: { Label("编辑", systemImage: "pencil") }.tint(.blue)
         }
         .contextMenu {
             Button { model.copy(row, at: Date()) } label: { Label("拷贝验证码", systemImage: "doc.on.doc") }
+            Button { Task { await model.toggleFavorite(row) } } label: {
+                Label(row.entry.favorite ? "取消收藏" : "收藏", systemImage: row.entry.favorite ? "star.slash" : "star")
+            }
             Button { model.router.present(.edit(row.id)) } label: { Label("编辑", systemImage: "pencil") }
             Button { model.router.push(.detail(row.id)) } label: { Label("详细信息", systemImage: "info.circle") }
             Button { Task { await model.archive(row.id) } } label: { Label("归档", systemImage: "archivebox") }
@@ -121,6 +158,7 @@ struct OTPTab: View {
 /// Add or edit a standalone TOTP entry.
 struct OTPAddView: View {
     @State var model: OTPAddModel
+    var onCreated: ((ItemID) -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -134,7 +172,17 @@ struct OTPAddView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("存储") { Task { if await model.save() > 0 { dismiss() } } }.disabled(!model.canSave)
+                    Button("存储") {
+                        Task {
+                            if await model.save() > 0 {
+                                if !model.isEditing, model.savedIDs.count == 1, let id = model.savedIDs.first {
+                                    onCreated?(id)
+                                }
+                                dismiss()
+                            }
+                        }
+                    }
+                    .disabled(!model.canSave)
                 }
             }
             .task { await model.load() }
@@ -148,8 +196,10 @@ struct OTPEntryForm: View {
     @Bindable var model: OTPAddModel
 
     var body: some View {
+        let previews = model.previewEntries
         Group {
             if DataScannerViewController.isSupported { ScanSection(model: model) }
+            if !previews.isEmpty { previewSection(previews) }
             if !model.isEditing {
                 Picker("方式", selection: $model.mode) {
                     Text("手动输入").tag(OTPAddModel.Mode.manual)
@@ -162,12 +212,58 @@ struct OTPEntryForm: View {
         }
     }
 
+    private func previewSection(_ entries: [(entry: TOTPEntry, seed: Data)]) -> some View {
+        Section {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                ForEach(Array(entries.enumerated()), id: \.offset) { _, item in
+                    let w = TOTPGenerator.window(for: item.entry, seed: item.seed, at: context.date)
+                    HStack(spacing: Metrics.rowSpacing) {
+                        VStack(alignment: .leading, spacing: Metrics.textSpacing) {
+                            if !item.entry.issuer.isEmpty || !item.entry.account.isEmpty {
+                                Text(previewLabel(for: item.entry))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Text(OTPFormatting.group(w.current))
+                                .font(.system(.title2, design: .monospaced).weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(w.isUrgent ? .red : .primary)
+                        }
+                        Spacer()
+                        CountdownRing(remaining: w.secondsRemaining, period: item.entry.period)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.copyPreview(item, at: context.date) }
+                }
+            }
+        } header: {
+            if entries.count > 1 {
+                Text("实时验证码 · \(entries.count)")
+            } else {
+                Text("实时验证码")
+            }
+        } footer: {
+            Text("轻点验证码即可拷贝，方便首次绑定验证。")
+        }
+    }
+
+    private func previewLabel(for entry: TOTPEntry) -> String {
+        switch (entry.issuer.isEmpty, entry.account.isEmpty) {
+        case (false, false): "\(entry.issuer) · \(entry.account)"
+        case (false, true): entry.issuer
+        case (true, false): entry.account
+        case (true, true): ""
+        }
+    }
+
     private var manual: some View {
         Group {
             Section {
                 if model.showsLabels {
                     TextField("服务名称（如 GitHub）", text: $model.issuer)
                     TextField("账户（可选）", text: $model.account).textInputAutocapitalization(.never)
+                    Toggle("收藏", isOn: $model.favorite)
                 }
                 TextField("密钥（Base32）", text: $model.secret)
                     .font(.system(.body, design: .monospaced)).textInputAutocapitalization(.characters).autocorrectionDisabled()
@@ -367,6 +463,17 @@ struct OTPDetailView: View {
         }
         .mpForm()
         .subpage(verbatim: model.row?.entry.issuer ?? L("验证码"))
+        .toolbar {
+            if let fav = model.row?.entry.favorite {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { Task { await model.toggleFavorite() } } label: {
+                        Image(systemName: fav ? "star.fill" : "star")
+                            .foregroundStyle(fav ? .yellow : .secondary)
+                            .accessibilityLabel(fav ? "取消收藏" : "收藏")
+                    }
+                }
+            }
+        }
         .floatingButton("编辑", systemImage: "pencil") { editing = true }
         .sheet(isPresented: $editing, onDismiss: { Task { await model.load() } }) {
             OTPAddView(model: OTPAddModel(ctx: ctx, editing: model.id))

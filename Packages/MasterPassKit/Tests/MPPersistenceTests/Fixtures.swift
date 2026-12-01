@@ -56,7 +56,7 @@ enum Samples {
                                            fields: [CustomField(id: "a1", key: "code", isSecret: true),
                                                     CustomField(id: "a2", key: "pin hint", isSecret: false, value: "x")]))
     static let totp = Payload.totp(TOTPEntry(issuer: "Google", account: "a@b.c", algorithm: .sha256, digits: 8,
-                                            period: 60, style: .steam, linkedLogin: ItemID()))
+                                            period: 60, style: .steam, linkedLogin: ItemID(), favorite: true))
     static let wallet = Payload.wallet(Wallet(name: "Main", kind: .hd, colorHex: "#000000", backedUp: true,
                                               hasPassphrase: true,
                                               accounts: [WalletAccount(id: "w1", chain: .eth, index: 0,
@@ -64,7 +64,8 @@ enum Samples {
                                                                        address: "0xabc", hidden: true)]))
     static let note = Payload.note(Note(title: "Wifi", pinned: true))
     static let setting = Payload.setting(AppSettings(autoLock: .oneHour, lockOnBackground: false,
-                                                     clipboardClear: .never, appearance: .dark, faceIDEnabled: false))
+                                                     clipboardClear: .never, appearance: .dark, faceIDEnabled: false,
+                                                     loginSort: .updatedAt, otpSort: .updatedAt))
     static let all: [Payload] = [login, totp, wallet, note, setting]
 
     static let secrets: [SecretPayload] = [

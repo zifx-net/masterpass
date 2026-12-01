@@ -60,7 +60,7 @@ public struct ItemRow: Identifiable, Equatable, Sendable {
         case .login(let l):
             subtitle = l.username.isEmpty ? (l.urls.first ?? "") : l.username
             favorite = l.favorite; hasLinkedTOTP = l.linkedTOTP != nil
-        case .totp(let t): subtitle = t.account; favorite = false; hasLinkedTOTP = false
+        case .totp(let t): subtitle = t.account; favorite = t.favorite; hasLinkedTOTP = false
         case .wallet(let w):
             subtitle = L("\(w.accounts.filter { !$0.hidden }.count) 个账户"); favorite = false; hasLinkedTOTP = false
         case .note(let n): subtitle = n.pinned ? L("已置顶") : ""; favorite = n.pinned; hasLinkedTOTP = false

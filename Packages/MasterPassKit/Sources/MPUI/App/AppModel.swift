@@ -94,10 +94,12 @@ public final class AppModel {
     /// manual lock ("立即锁定") or Face ID cancel/failure never loops on `.inactive` → `.active`.
     public private(set) var autoBiometricsAllowed = true
     private var sceneActive = true
+    private var protectedDataAvailable = true
 
     /// Called by the lock screen when it appears or when the app returns to the foreground while locked.
     public func lockScreenAppeared() async {
-        guard biometricsAvailable, phase == .locked, !busy, autoBiometricsAllowed, sceneActive else { return }
+        guard biometricsAvailable, phase == .locked, !busy,
+              autoBiometricsAllowed, sceneActive, protectedDataAvailable, canPromptBiometrics() else { return }
         autoBiometricsAllowed = false            // once per foreground appearance; the button stays available
         await unlockWithBiometrics()
     }
@@ -123,6 +125,7 @@ public final class AppModel {
         }
         let settings = (try? await env.loadSettings(in: session)) ?? .default
         context = VaultContext(env: env, session: session, hud: hud, settings: settings, navigation: navigation, app: self)
+        autoBiometricsAllowed = false
         phase = .unlocked
         touch()
         await env.services.restore.finalizeIfNeeded()
@@ -215,20 +218,34 @@ public final class AppModel {
         backgroundedAt = nil
         privacyCover = false
         sceneActive = true
+        if canPromptBiometrics() { protectedDataAvailable = true }
         if phase == .unlocked { touch() }
         // Returning to the foreground while locked automatically triggers Face ID when armed.
         if phase == .locked { await lockScreenAppeared() }
     }
 
-    /// Device locked by the user: protected files are about to become unreadable (TECH §8).
+    /// Device locked by the user or system auto-lock: protected files are about to become unreadable (TECH §8).
+    /// Marks the scene inactive and protected data unavailable BEFORE locking so `LockView.task` cannot
+    /// trigger Face ID while the screen is locking; Face ID re-triggers only after device unlock + active foreground.
     public func protectedDataWillBecomeUnavailable() async {
+        privacyCover = true
+        sceneActive = false
+        protectedDataAvailable = false
         guard phase == .unlocked else { return }
         await lock(reason: .background)
         autoBiometricsAllowed = true
     }
 
+    /// Device unlocked by the user: protected data is readable again.
+    public func protectedDataDidBecomeAvailable() async {
+        protectedDataAvailable = true
+        if phase == .locked, sceneActive { await lockScreenAppeared() }
+    }
+
     /// Injected so tests can simulate an attached debugger.
     public var debuggerAttached: @MainActor () -> Bool = { false }
+    /// Injected in `RootView` to confirm live UIApplication foreground & protected-data state before Face ID.
+    public var canPromptBiometrics: @MainActor () -> Bool = { true }
 }
 
 /// Display strings of a freshly generated emergency kit.

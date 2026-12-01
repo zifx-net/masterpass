@@ -69,10 +69,30 @@ struct ItemRowView: View {
                 }
             }
             Spacer(minLength: Metrics.rowSpacing)
-            if row.favorite && row.kind == .login { Image(systemName: "star.fill").foregroundStyle(.yellow).font(.caption) }
+            if row.favorite && (row.kind == .login || row.kind == .totp) {
+                Image(systemName: "star.fill").foregroundStyle(.yellow).font(.caption)
+            }
             if row.favorite && row.kind == .note { Image(systemName: "pin.fill").foregroundStyle(.orange).font(.caption) }
         }
         .padding(.vertical, Metrics.textSpacing)
+    }
+}
+
+/// Toolbar menu for selecting and persisting list sort order ("按名称" / "按修改时间").
+struct SortMenu: View {
+    let selection: ItemSortOrder
+    let onSelect: (ItemSortOrder) -> Void
+
+    var body: some View {
+        Menu {
+            Picker("排序方式", selection: Binding(get: { selection }, set: onSelect)) {
+                Label("按名称", systemImage: "textformat.abc").tag(ItemSortOrder.name)
+                Label("按修改时间", systemImage: "clock").tag(ItemSortOrder.updatedAt)
+            }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+                .accessibilityLabel("排序方式")
+        }
     }
 }
 

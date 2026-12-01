@@ -62,11 +62,14 @@ public struct TOTPEntry: Sendable, Equatable, Codable {
     public var period: Int
     public var style: OTPStyle
     public var linkedLogin: ItemID?
+    public var favorite: Bool
 
     public init(issuer: String, account: String, algorithm: OTPAlgorithm = .sha1, digits: Int = 6,
-                period: Int = 30, style: OTPStyle = .numeric, linkedLogin: ItemID? = nil) {
+                period: Int = 30, style: OTPStyle = .numeric, linkedLogin: ItemID? = nil,
+                favorite: Bool = false) {
         self.issuer = issuer; self.account = account; self.algorithm = algorithm
         self.digits = digits; self.period = period; self.style = style; self.linkedLogin = linkedLogin
+        self.favorite = favorite
     }
 }
 
@@ -168,6 +171,8 @@ public enum ClipboardClear: Int, Sendable, Codable, CaseIterable {
 
 public enum Appearance: String, Sendable, Codable, CaseIterable { case system, light, dark }
 
+public enum ItemSortOrder: String, Sendable, Codable, CaseIterable { case name, updatedAt }
+
 public struct AppSettings: Sendable, Equatable, Codable {
     public var generator: GeneratorRules
     public var autoLock: AutoLockInterval
@@ -175,12 +180,16 @@ public struct AppSettings: Sendable, Equatable, Codable {
     public var clipboardClear: ClipboardClear
     public var appearance: Appearance
     public var faceIDEnabled: Bool
+    public var loginSort: ItemSortOrder
+    public var otpSort: ItemSortOrder
 
     public init(generator: GeneratorRules = .default, autoLock: AutoLockInterval = .fiveMinutes,
                 lockOnBackground: Bool = false, clipboardClear: ClipboardClear = .oneMinute,
-                appearance: Appearance = .system, faceIDEnabled: Bool = true) {
+                appearance: Appearance = .system, faceIDEnabled: Bool = true,
+                loginSort: ItemSortOrder = .name, otpSort: ItemSortOrder = .name) {
         self.generator = generator; self.autoLock = autoLock; self.lockOnBackground = lockOnBackground
         self.clipboardClear = clipboardClear; self.appearance = appearance; self.faceIDEnabled = faceIDEnabled
+        self.loginSort = loginSort; self.otpSort = otpSort
     }
 
     public static let `default` = AppSettings()

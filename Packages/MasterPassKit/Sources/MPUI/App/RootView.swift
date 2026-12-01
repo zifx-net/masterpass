@@ -10,6 +10,9 @@ public struct RootView: View {
     public init(environment: AppEnvironment) {
         let model = AppModel(env: environment)
         model.debuggerAttached = { SecurityMonitor.isBeingDebugged }
+        model.canPromptBiometrics = {
+            UIApplication.shared.applicationState == .active && UIApplication.shared.isProtectedDataAvailable
+        }
         _model = State(initialValue: model)
     }
 
@@ -30,11 +33,17 @@ public struct RootView: View {
                 }
             }
             .background { ActivityObserver { model.touch() }.frame(width: 0, height: 0) }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+                model.sceneBecameInactive()
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
                 Task { await model.memoryWarning() }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
                 Task { await model.protectedDataWillBecomeUnavailable() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                Task { await model.protectedDataDidBecomeAvailable() }
             }
     }
 

@@ -149,6 +149,7 @@ import MPOTP
         let list = LoginListModel(ctx: ctx)
         await list.load()
         let id = try #require(list.rows.first?.id)
+        #expect(edit.savedID == id)
         let detail = LoginDetailModel(id: id, ctx: ctx)
         await detail.load()
         #expect(detail.login?.urls == ["example.com"])
@@ -314,16 +315,62 @@ import MPOTP
         #expect(h.app.phase == .unlocked)
     }
 
-    @Test func deviceLockArmsAutomaticFaceIDOnReturn() async throws {
+    @Test func deviceLockDoesNotPromptImmediatelyAndAutoPromptsOnReturn() async throws {
         let h = Harness(faceID: true)
         _ = await h.unlocked()
         let bio = try #require(h.biometrics)
         let before = bio.prompts
+        // Simulate system auto-lock while the app is open in the foreground:
+        // LockView mounts immediately and triggers lockScreenAppeared(), which MUST NOT pop up Face ID.
         await h.app.protectedDataWillBecomeUnavailable()
         #expect(h.app.phase == .locked)
+        #expect(h.app.privacyCover)
+        await h.app.lockScreenAppeared()
+        #expect(bio.prompts == before)
+        #expect(h.app.phase == .locked)
+
+        // Even if scene becomes active before protected data is available, Face ID waits until ready.
+        h.app.canPromptBiometrics = { false }
         await h.app.sceneBecameActive()
+        #expect(bio.prompts == before)
+        #expect(h.app.phase == .locked)
+
+        h.app.canPromptBiometrics = { true }
+        await h.app.protectedDataDidBecomeAvailable()
         #expect(bio.prompts == before + 1)
         #expect(h.app.phase == .unlocked)
+    }
+
+    @Test func loginSortOrderSwitchesAndPersistsAcrossLock() async throws {
+        let h = Harness()
+        let ctx = await h.unlocked()
+        let b = try await h.addLogin("Bravo", in: ctx)
+        h.clock.advance(10)
+        _ = try await h.addLogin("Alpha", in: ctx)
+
+        let list = LoginListModel(ctx: ctx)
+        await list.load()
+        #expect(list.sortOrder == .name)
+        #expect(list.others.map(\.title) == ["Alpha", "Bravo"])
+
+        await list.setSortOrder(.updatedAt)
+        #expect(list.sortOrder == .updatedAt)
+        #expect(list.others.map(\.title) == ["Alpha", "Bravo"])
+
+        // Editing Bravo advances its updatedAt so it moves ahead of Alpha in modified-time sort.
+        h.clock.advance(10)
+        try await h.env.save(b, secret: nil, in: ctx.session)
+        await list.load()
+        #expect(list.others.map(\.title) == ["Bravo", "Alpha"])
+
+        // Lock and unlock: sort order preference must be remembered.
+        await h.app.lock()
+        await h.app.unlock(password: "password123")
+        let reopened = try #require(h.app.context)
+        let list2 = LoginListModel(ctx: reopened)
+        await list2.load()
+        #expect(list2.sortOrder == .updatedAt)
+        #expect(list2.others.map(\.title) == ["Bravo", "Alpha"])
     }
 
     @Test func navigationMemoryPreservedAcrossLockAndClearedOnRestore() async {
@@ -485,6 +532,89 @@ import MPOTP
         #expect(row.entry.issuer == "New")
         #expect(row.entry.linkedLogin == login.id)
         #expect(row.seed == Data("12345678901234567890".utf8.prefix(10)))
+    }
+
+    @Test func favoritesAndPersistedSortOrder() async throws {
+        let h = Harness()
+        let ctx = await h.unlocked()
+
+        let add1 = OTPAddModel(ctx: ctx)
+        add1.issuer = "Zeta"; add1.secret = "JBSWY3DPEHPK3PXP"; add1.favorite = true
+        #expect(await add1.save() == 1)
+        h.clock.advance(10)
+        let add2 = OTPAddModel(ctx: ctx)
+        add2.issuer = "Alpha"; add2.secret = "GEZDGNBVGY3TQOJQ"
+        #expect(await add2.save() == 1)
+
+        let list = OTPListModel(ctx: ctx)
+        await list.load()
+        #expect(list.sortOrder == .name)
+        #expect(list.others.map(\.entry.issuer) == ["Alpha", "Zeta"])
+        #expect(list.favorites.map(\.entry.issuer) == ["Zeta"])
+
+        // Toggle favorite on Alpha via list model.
+        let alpha = try #require(list.others.first { $0.entry.issuer == "Alpha" })
+        h.clock.advance(10)
+        await list.toggleFavorite(alpha)
+        #expect(list.favorites.map(\.entry.issuer) == ["Alpha", "Zeta"])
+
+        // Switch sort order to updatedAt (Alpha was updated most recently when favorited).
+        await list.setSortOrder(.updatedAt)
+        #expect(list.sortOrder == .updatedAt)
+        #expect(list.others.map(\.entry.issuer) == ["Alpha", "Zeta"])
+
+        // Toggle favorite on Zeta via detail model -> Zeta becomes most recently modified.
+        let zeta = try #require(list.others.first { $0.entry.issuer == "Zeta" })
+        h.clock.advance(10)
+        let detail = OTPDetailModel(id: zeta.id, ctx: ctx)
+        await detail.load()
+        await detail.toggleFavorite()
+        await list.load()
+        #expect(list.favorites.map(\.entry.issuer) == ["Alpha"])
+        #expect(list.others.map(\.entry.issuer) == ["Zeta", "Alpha"])
+
+        // Lock and unlock: OTP sort order and favorites must both persist.
+        await h.app.lock()
+        await h.app.unlock(password: "password123")
+        let reopened = try #require(h.app.context)
+        let list2 = OTPListModel(ctx: reopened)
+        await list2.load()
+        #expect(list2.sortOrder == .updatedAt)
+        #expect(list2.others.map(\.entry.issuer) == ["Zeta", "Alpha"])
+        #expect(list2.favorites.map(\.entry.issuer) == ["Alpha"])
+    }
+
+    @Test func livePreviewWorksBeforeSaveAndRecordsCreatedID() async throws {
+        let h = Harness()
+        let ctx = await h.unlocked()
+        let add = OTPAddModel(ctx: ctx)
+
+        // Incomplete / invalid secret yields empty preview without setting an error.
+        add.secret = "ABC"
+        #expect(add.previewEntries.isEmpty)
+        #expect(add.errorMessage == nil)
+
+        // Valid Base32 secret immediately produces a live preview that can be copied.
+        add.issuer = "GitHub"
+        add.secret = "JBSWY3DPEHPK3PXP"
+        let manualPreview = try #require(add.previewEntries.first)
+        #expect(manualPreview.entry.issuer == "GitHub")
+        let t = Date(timeIntervalSince1970: 31)
+        add.copyPreview(manualPreview, at: t)
+        let expectedCode = TOTPGenerator.window(for: manualPreview.entry, seed: manualPreview.seed, at: t).current
+        #expect(h.clipboard.copied.last?.0 == expectedCode)
+
+        // Scanning an otpauth:// URI switches to URI mode and updates the live preview immediately.
+        add.accept(scanned: "otpauth://totp/Cloudflare:ops@example.com?secret=GEZDGNBVGY3TQOJQ&issuer=Cloudflare")
+        let uriPreview = try #require(add.previewEntries.first)
+        #expect(uriPreview.entry.issuer == "Cloudflare")
+        #expect(uriPreview.entry.account == "ops@example.com")
+
+        #expect(await add.save() == 1)
+        let savedID = try #require(add.savedIDs.first)
+        let list = OTPListModel(ctx: ctx)
+        await list.load()
+        #expect(list.rows.map(\.id) == [savedID])
     }
 }
 

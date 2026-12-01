@@ -24,6 +24,13 @@ struct LoginsTab: View {
                 row.kind == .login ? LoginRoute.detail(row.id) : LoginRoute.item(row.id)
             }) { list }
                 .tabRoot("密码", tabBarVisible: model.router.path.isEmpty)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        SortMenu(selection: model.sortOrder) { order in
+                            Task { await model.setSortOrder(order) }
+                        }
+                    }
+                }
                 .globalSearch(search)
                 .floatingButton("新建密码") { model.router.present(.edit(nil)) }
                 .navigationDestination(for: LoginRoute.self) { route in
@@ -40,7 +47,12 @@ struct LoginsTab: View {
         }
         .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
         .sheet(item: $router.sheet, onDismiss: { Task { await model.load() } }) { sheet in
-            switch sheet { case .edit(let id): LoginEditView(model: LoginEditModel(id: id, ctx: ctx)) }
+            switch sheet {
+            case .edit(let id):
+                LoginEditView(model: LoginEditModel(id: id, ctx: ctx)) { createdID in
+                    model.router.push(.detail(createdID))
+                }
+            }
         }
         .confirmationDialog("此密码关联了验证码", isPresented: Binding(get: { archiveAsk != nil }, set: { if !$0 { archiveAsk = nil } }),
                             titleVisibility: .visible, presenting: archiveAsk) { row in
@@ -52,11 +64,13 @@ struct LoginsTab: View {
 
     private var list: some View {
         List {
-            if model.favorites.isEmpty {
-                Section { ForEach(model.others) { rowView($0) } }
-            } else {
-                Section("收藏") { ForEach(model.favorites) { rowView($0) } }
-                Section("全部 · \(model.others.count)") { ForEach(model.others) { rowView($0) } }
+            if !model.rows.isEmpty {
+                if model.favorites.isEmpty {
+                    Section("全部 · \(model.others.count)") { ForEach(model.others) { rowView($0) } }
+                } else {
+                    Section("收藏") { ForEach(model.favorites) { rowView($0) } }
+                    Section("全部 · \(model.others.count)") { ForEach(model.others) { rowView($0) } }
+                }
             }
         }
         .mpList()
