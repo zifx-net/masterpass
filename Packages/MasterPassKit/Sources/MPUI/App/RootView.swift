@@ -229,6 +229,21 @@ struct OnboardingView: View {
                 } footer: {
                     Text("如果你此前通过 iCloud 云盘或手动导出备份过 vault.mpdb，可以直接恢复，无需新建保险库。")
                 }
+                if let privacyURL = BuildProvenance.privacyPolicyURL() {
+                    Section {
+                        Link(destination: privacyURL) {
+                            HStack(spacing: 4) {
+                                Text("隐私政策")
+                                Image(systemName: "arrow.up.right.square")
+                                    .font(.caption)
+                            }
+                            .font(.footnote)
+                            .frame(maxWidth: .infinity)
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                    }
+                }
             }
             .mpForm()
             .navigationTitle("创建保险库")
