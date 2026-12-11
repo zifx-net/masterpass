@@ -143,7 +143,25 @@ struct LoginDetailView: View {
             if let fields = model.login?.fields, !fields.isEmpty { customFields(fields) }
             if model.hasNotes {
                 Section("备注") {
-                    if let notes = model.secret?.notes { Text(notes) } else { Text("显示密码后可查看备注").foregroundStyle(.secondary) }
+                    HStack(alignment: .top) {
+                        if let notes = model.revealedNotes {
+                            Text(notes)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                                .onTapGesture { Task { await model.copyNotes() } }
+                        } else {
+                            Text("轻点显示")
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                                .onTapGesture { Task { await model.toggleNotesReveal() } }
+                        }
+                        Button { Task { await model.toggleNotesReveal() } } label: {
+                            Image(systemName: model.notesRevealed ? "eye.slash" : "eye")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    .contextMenu { Button("拷贝") { Task { await model.copyNotes() } } }
                 }
             }
             if model.historyCount > 0 {
@@ -250,11 +268,29 @@ struct LoginDetailView: View {
     private func customFields(_ fields: [CustomField]) -> some View {
         Section("自定义字段") {
             ForEach(fields) { field in
-                LabeledContent(field.key) {
-                    Text(model.fieldValue(field))
+                if field.isSecret {
+                    let isRevealed = model.isFieldRevealed(field.id)
+                    HStack {
+                        LabeledContent(field.key) {
+                            Text(model.fieldValue(field))
+                                .font(.system(.body, design: .monospaced))
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { Task { await model.copy(field: field) } }
+                        Button { Task { await model.toggleFieldReveal(field.id) } } label: {
+                            Image(systemName: isRevealed ? "eye.slash" : "eye")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                    .contextMenu { Button("拷贝") { Task { await model.copy(field: field) } } }
+                } else {
+                    LabeledContent(field.key) {
+                        Text(model.fieldValue(field))
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { Task { await model.copy(field: field) } }
+                    .contextMenu { Button("拷贝") { Task { await model.copy(field: field) } } }
                 }
-                .contentShape(Rectangle())
-                .onTapGesture { Task { await model.copy(field: field) } }
             }
         }
     }

@@ -85,9 +85,11 @@ public final class LoginListModel {
 public final class LoginDetailModel {
     public private(set) var item: Item?
     public private(set) var login: Login?
-    /// Decrypted secret while revealed; `nil` otherwise.
+    /// Decrypted secret while any secret element is revealed; `nil` otherwise.
     public private(set) var secret: LoginSecret?
     public private(set) var revealed = false
+    public private(set) var notesRevealed = false
+    public private(set) var revealedFieldIDs: Set<String> = []
     public private(set) var totp: (entry: TOTPEntry, seed: Data)?
     public private(set) var linkedTOTPTitle: String?
     /// Non-secret facts shown without decrypting the secret part.
@@ -103,15 +105,20 @@ public final class LoginDetailModel {
     }
 
     public var isArchived: Bool { item?.lifecycle.isArchived ?? false }
+    public var revealedNotes: String? { notesRevealed ? secret?.notes : nil }
+    private var anyRevealed: Bool { revealed || notesRevealed || !revealedFieldIDs.isEmpty }
 
     public func load() async {
         item = await ctx.fetchItem(id)
         if case .login(let l)? = item?.payload { login = l } else { login = nil }
+        let validSecretFieldIDs = Set((login?.fields ?? []).filter(\.isSecret).map(\.id))
+        revealedFieldIDs.formIntersection(validSecretFieldIDs)
         await loadTOTP()
         // Peek once for what the page layout needs, then drop the plaintext immediately.
         if case .login(let s)? = try? await ctx.env.reveal(id, in: ctx.session) {
             hasNotes = !s.notes.isEmpty; historyCount = s.history.count
-            if revealed { secret = s }
+            if !hasNotes { notesRevealed = false }
+            if anyRevealed { secret = s } else { secret = nil }
         }
     }
 
@@ -128,14 +135,43 @@ public final class LoginDetailModel {
         return TOTPGenerator.window(for: totp.entry, seed: totp.seed, at: date)
     }
 
-    /// Shows password, secret fields and notes after Face ID; hides and releases them after `secretTTL`.
+    /// Toggles password visibility while unlocked (no extra Face ID); hides and releases after `secretTTL`.
     public func toggleReveal() async {
-        if revealed { hide(); return }
-        guard case .login(let s)? = try? await ctx.env.reveal(id, confirmReason: L("显示密码"), in: ctx.session) else {
-            ctx.hud.error(L("验证失败")); return
+        if revealed {
+            revealed = false
+            syncSecretLifetime()
+            return
         }
-        secret = s
+        guard await ensureSecret() else { return }
         revealed = true
+        scheduleHide()
+    }
+
+    /// Toggles visibility of a single secret custom field independently; auto-hides after `secretTTL`.
+    public func toggleFieldReveal(_ fieldID: String) async {
+        if revealedFieldIDs.contains(fieldID) {
+            revealedFieldIDs.remove(fieldID)
+            syncSecretLifetime()
+            return
+        }
+        guard await ensureSecret() else { return }
+        revealedFieldIDs.insert(fieldID)
+        scheduleHide()
+    }
+
+    public func isFieldRevealed(_ fieldID: String) -> Bool {
+        revealedFieldIDs.contains(fieldID)
+    }
+
+    /// Toggles visibility of encrypted notes independently; auto-hides after `secretTTL`.
+    public func toggleNotesReveal() async {
+        if notesRevealed {
+            notesRevealed = false
+            syncSecretLifetime()
+            return
+        }
+        guard await ensureSecret() else { return }
+        notesRevealed = true
         scheduleHide()
     }
 
@@ -145,9 +181,22 @@ public final class LoginDetailModel {
         if totp != nil { totp = nil }
     }
 
+    private func ensureSecret() async -> Bool {
+        if secret != nil { return true }
+        guard case .login(let s)? = try? await ctx.env.reveal(id, in: ctx.session) else { return false }
+        secret = s
+        return true
+    }
+
+    private func syncSecretLifetime() {
+        if !anyRevealed { hide() }
+    }
+
     private func hide() {
         hideTask?.cancel(); hideTask = nil
         if revealed { revealed = false }
+        if notesRevealed { notesRevealed = false }
+        if !revealedFieldIDs.isEmpty { revealedFieldIDs.removeAll() }
         if secret != nil { secret = nil }
     }
 
@@ -166,6 +215,11 @@ public final class LoginDetailModel {
         ctx.copy(s.password, label: L("密码"))
     }
 
+    public func copyNotes() async {
+        guard case .login(let s)? = try? await ctx.env.reveal(id, in: ctx.session), !s.notes.isEmpty else { return }
+        ctx.copy(s.notes, label: L("备注"))
+    }
+
     public func copyUsername() { if let u = login?.username { ctx.copy(u, label: L("用户名")) } }
     public func copyCode() { if let c = code(at: ctx.env.clock.now) { ctx.copy(c.current, label: L("验证码")) } }
 
@@ -176,9 +230,10 @@ public final class LoginDetailModel {
         ctx.copy(v, label: field.key)
     }
 
-    /// Shown value: secret fields only while revealed.
+    /// Shown value: secret fields only while that specific field is revealed.
     public func fieldValue(_ field: CustomField) -> String {
-        field.isSecret ? (secret?.fieldValues[field.id] ?? "••••••") : (field.value ?? "")
+        guard field.isSecret else { return field.value ?? "" }
+        return revealedFieldIDs.contains(field.id) ? (secret?.fieldValues[field.id] ?? "") : "••••••"
     }
 
     public var hasLinkedTOTP: Bool { login?.linkedTOTP != nil }

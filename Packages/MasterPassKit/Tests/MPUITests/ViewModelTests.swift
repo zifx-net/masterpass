@@ -156,7 +156,7 @@ import MPOTP
         #expect(detail.secret == nil)                                   // not decrypted just by opening the page
         #expect(detail.fieldValue(detail.login!.fields[0]) == "••••••")
         #expect(detail.login?.fields[0].value == nil)
-        await detail.toggleReveal()
+        await detail.toggleFieldReveal(detail.login!.fields[0].id)
         #expect(detail.fieldValue(detail.login!.fields[0]) == "1234")
         await detail.copy(field: detail.login!.fields[0])
         #expect(h.clipboard.copied.last?.0 == "1234")
@@ -172,17 +172,66 @@ import MPOTP
         #expect(history.entries.count == 1)
     }
 
-    @Test func revealRequiresPresence() async throws {
+    @Test func revealWorksWithoutExtraPresenceWhileUnlocked() async throws {
         let h = Harness(presence: false)
         let ctx = await h.unlocked()
         let a = try await h.addLogin("Alpha", in: ctx)
         let d = LoginDetailModel(id: a.id, ctx: ctx)
         await d.load()
-        await d.toggleReveal()
-        #expect(!d.revealed && d.secret == nil)
         await d.copyPassword()
         #expect(h.clipboard.copied.last?.0 == "pw")
         #expect(d.secret == nil)                                        // copying leaves nothing behind
+        await d.toggleReveal()
+        #expect(d.revealed && d.secret?.password == "pw")
+        await d.toggleReveal()
+        #expect(!d.revealed && d.secret == nil)
+    }
+
+    @Test func secretCustomFieldsAndNotesRevealIndependentlyAndExpire() async throws {
+        let h = Harness(presence: false)
+        let ctx = await h.unlocked()
+        let edit = LoginEditModel(id: nil, ctx: ctx)
+        await edit.load()
+        edit.title = "Bank"
+        edit.password = "main-pw"
+        edit.notes = "recovery hint"
+        edit.fields = [
+            .init(id: "f-plain", key: "Branch", value: "Main St", isSecret: false),
+            .init(id: "f-pin", key: "PIN", value: "9021", isSecret: true),
+            .init(id: "f-key", key: "API Key", value: "sk-123", isSecret: true),
+        ]
+        #expect(await edit.save())
+        let loginID = try #require(edit.savedID)
+
+        let d = LoginDetailModel(id: loginID, ctx: ctx, secretTTL: .milliseconds(30))
+        await d.load()
+        let fields = try #require(d.login?.fields)
+        let plain = try #require(fields.first { $0.id == "f-plain" })
+        let pin = try #require(fields.first { $0.id == "f-pin" })
+        let apiKey = try #require(fields.first { $0.id == "f-key" })
+
+        #expect(d.fieldValue(plain) == "Main St")
+        #expect(d.fieldValue(pin) == "••••••")
+        #expect(d.fieldValue(apiKey) == "••••••")
+        #expect(d.hasNotes && d.revealedNotes == nil)
+
+        // Revealing one secret custom field does not reveal password, other secret fields, or notes.
+        await d.toggleFieldReveal(pin.id)
+        #expect(d.isFieldRevealed(pin.id) && d.fieldValue(pin) == "9021")
+        #expect(!d.isFieldRevealed(apiKey.id) && d.fieldValue(apiKey) == "••••••")
+        #expect(!d.revealed && d.revealedNotes == nil)
+
+        // Hiding the last revealed field drops decrypted secret immediately.
+        await d.toggleFieldReveal(pin.id)
+        #expect(!d.isFieldRevealed(pin.id) && d.fieldValue(pin) == "••••••" && d.secret == nil)
+
+        // Notes can be revealed and copied independently, then expire automatically after secretTTL.
+        await d.toggleNotesReveal()
+        #expect(d.notesRevealed && d.revealedNotes == "recovery hint" && !d.revealed)
+        await d.copyNotes()
+        #expect(h.clipboard.copied.last?.0 == "recovery hint")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!d.notesRevealed && d.revealedNotes == nil && d.secret == nil)
     }
 
     /// Revealed plaintext is dropped after the timeout and when the page goes away (TECH §5.4).

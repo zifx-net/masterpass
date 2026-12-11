@@ -9,6 +9,7 @@ struct LoginEditView: View {
     @State private var confirmDiscard = false
     @State private var showRules = false
     @State private var showTwoFactor = false
+    @State private var revealedFieldIDs: Set<String> = []
 
     var body: some View {
         NavigationStack {
@@ -87,11 +88,42 @@ struct LoginEditView: View {
             ForEach($model.fields) { $field in
                 VStack(alignment: .leading) {
                     TextField("字段名", text: $field.key).font(.footnote)
-                    if field.isSecret { SecureField("值", text: $field.value) } else { TextField("值", text: $field.value) }
-                    Toggle("机密", isOn: $field.isSecret).font(.footnote)
+                    if field.isSecret {
+                        let isRevealed = revealedFieldIDs.contains(field.id)
+                        HStack {
+                            if isRevealed {
+                                TextField("值", text: $field.value)
+                                    .font(.system(.body, design: .monospaced))
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                            } else {
+                                SecureField("值", text: $field.value)
+                                    .font(.system(.body, design: .monospaced))
+                            }
+                            Button {
+                                if isRevealed { revealedFieldIDs.remove(field.id) }
+                                else { revealedFieldIDs.insert(field.id) }
+                            } label: {
+                                Image(systemName: isRevealed ? "eye.slash" : "eye")
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    } else {
+                        TextField("值", text: $field.value)
+                    }
+                    Toggle("机密", isOn: $field.isSecret)
+                        .font(.footnote)
+                        .onChange(of: field.isSecret) { _, secret in
+                            if !secret { revealedFieldIDs.remove(field.id) }
+                        }
                 }
             }
-            .onDelete { model.fields.remove(atOffsets: $0) }
+            .onDelete { offsets in
+                for index in offsets where model.fields.indices.contains(index) {
+                    revealedFieldIDs.remove(model.fields[index].id)
+                }
+                model.fields.remove(atOffsets: offsets)
+            }
             Button { model.addField() } label: { Label("添加字段", systemImage: "plus.circle.fill") }
         }
     }
