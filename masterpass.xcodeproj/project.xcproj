@@ -121,7 +121,7 @@
         "INFOPLIST_KEY_CFBundleDisplayName[config=BetaRelease]": "MasterPass Beta",
         "INFOPLIST_KEY_CFBundleDisplayName[config=Debug]": "MasterPass",
         "INFOPLIST_KEY_CFBundleDisplayName[config=Release]": "MasterPass",
-        "INFOPLIST_KEY_NSCameraUsageDescription": "用于扫描验证码二维码，图像只在本机识别。",
+        "INFOPLIST_KEY_NSCameraUsageDescription": "用于扫描验证码二维码和本机 OCR 识别文字，图像只在本机处理。",
         "INFOPLIST_KEY_NSFaceIDUsageDescription": "使用 Face ID 解锁保险库并在显示敏感信息前确认身份。",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",

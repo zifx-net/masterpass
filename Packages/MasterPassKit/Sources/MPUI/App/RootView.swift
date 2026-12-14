@@ -13,6 +13,7 @@ public struct RootView: View {
         model.canPromptBiometrics = {
             UIApplication.shared.applicationState == .active && UIApplication.shared.isProtectedDataAvailable
         }
+        model.insertIntoActiveInput = { ActiveTextInput.insert($0) }
         _model = State(initialValue: model)
     }
 
@@ -33,6 +34,7 @@ public struct RootView: View {
                 }
             }
             .background { ActivityObserver { model.touch() }.frame(width: 0, height: 0) }
+            .background { KeyboardDismissObserver().frame(width: 0, height: 0) }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
                 model.sceneBecameInactive()
             }
@@ -57,6 +59,7 @@ public struct RootView: View {
                 MainTabView(ctx: ctx)
                     .sheet(item: $model.pendingKit) { kit in
                         RecoveryKitView(kit: kit) { text, label in ctx.copy(text, label: label) }
+                            .sheetHUD(ctx.hud)
                     }
             }
         }
@@ -317,8 +320,19 @@ struct RecoveryKitView: View {
 struct MainTabView: View {
     let ctx: VaultContext
 
+    private var isTabBarVisible: Bool {
+        switch ctx.navigation.selectedTab {
+        case .logins: ctx.navigation.loginsPath.isEmpty
+        case .otp: ctx.navigation.otpPath.isEmpty
+        case .wallets: ctx.navigation.walletsPath.isEmpty
+        case .notes: ctx.navigation.notesPath.isEmpty
+        case .settings: ctx.navigation.settingsPath.isEmpty
+        }
+    }
+
     var body: some View {
         @Bindable var nav = ctx.navigation
+        @Bindable var ocrBuffer = ctx.ocrBuffer
         TabView(selection: $nav.selectedTab) {
             LoginsTab(ctx: ctx)
                 .tag(AppTab.logins)
@@ -335,6 +349,10 @@ struct MainTabView: View {
             SettingsTab(ctx: ctx)
                 .tag(AppTab.settings)
                 .tabItem { Label("设置", systemImage: "gearshape") }
+        }
+        .ocrBufferOverlay(ctx: ctx, bottomInset: isTabBarVisible ? 56 + Metrics.fabMargin : Metrics.fabMargin)
+        .sheet(isPresented: $ocrBuffer.isPresentingCapture) {
+            OCRCaptureSheet(ctx: ctx)
         }
     }
 }

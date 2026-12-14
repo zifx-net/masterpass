@@ -1134,3 +1134,105 @@ import MPOTP
         #expect(BuildProvenance.privacyPolicyURL(for: ["fr"])?.absoluteString == "https://masterpass.zifx.net/privacy.html?lang=en")
     }
 }
+
+@MainActor
+@Suite struct OCRBufferTests {
+    @Test func parseLinesNormalizesLineEndingsAndDropsBlankLines() {
+        let raw = "  user@example.com  \r\n\n   \r  P@ssw0rd! \n\t\nRECOVERY-0123  "
+        #expect(OCRBuffer.parseLines(from: raw) == ["user@example.com", "P@ssw0rd!", "RECOVERY-0123"])
+        #expect(OCRBuffer.countNonEmptyLines(in: raw) == 3)
+        #expect(OCRBuffer.parseLines(from: "   \n\r\n\t  ").isEmpty)
+        #expect(OCRBuffer.countNonEmptyLines(in: "   \n\r\n\t  ") == 0)
+        #expect(OCRBuffer.countNonEmptyLines(in: "") == 0)
+        #expect(OCRBuffer.countNonEmptyLines(in: "single") == 1)
+        #expect(OCRBuffer.countNonEmptyLines(in: "a\r\nb\rc\n") == 3)
+    }
+
+    @Test func replaceAppendRemoveAndClearManageExpansionState() {
+        let buffer = OCRBuffer()
+        #expect(buffer.isEmpty)
+
+        buffer.replace(with: "line1\nline2")
+        #expect(buffer.count == 2)
+        #expect(buffer.joinedText == "line1\nline2")
+        buffer.isExpanded = true
+
+        buffer.append("\nline3\n")
+        #expect(buffer.lines.map(\.text) == ["line1", "line2", "line3"])
+        #expect(buffer.isExpanded)
+
+        buffer.remove(id: buffer.lines[1].id)
+        #expect(buffer.lines.map(\.text) == ["line1", "line3"])
+
+        buffer.remove(id: buffer.lines[0].id)
+        buffer.remove(id: buffer.lines[0].id)
+        #expect(buffer.isEmpty)
+        #expect(!buffer.isExpanded)
+
+        buffer.replace(with: "secret")
+        buffer.isExpanded = true
+        buffer.isPresentingCapture = true
+        buffer.clear()
+        #expect(buffer.isEmpty)
+        #expect(!buffer.isExpanded)
+        #expect(!buffer.isPresentingCapture)
+    }
+
+    @Test func copyFromOCRBufferEnforcesExpirationEvenWhenClipboardClearIsNever() async {
+        let h = Harness()
+        let ctx = await h.unlocked()
+        ctx.copyFromOCRBuffer("line-a")
+        #expect(h.clipboard.copied.last?.0 == "line-a")
+        #expect(h.clipboard.copied.last?.1 == 60)
+        #expect(h.app.hud.current?.text == "已拷贝 OCR 内容，60 秒后清除")
+
+        await ctx.updateSettings { $0.clipboardClear = .never }
+        ctx.copyFromOCRBuffer("line-b")
+        #expect(h.clipboard.copied.last?.0 == "line-b")
+        #expect(h.clipboard.copied.last?.1 == VaultContext.maxOCRClipboardSeconds)
+        #expect(h.app.hud.current?.text == "已拷贝 OCR 内容，\(VaultContext.maxOCRClipboardSeconds) 秒后清除")
+    }
+
+    @Test func vaultLockClearsOCRBuffer() async {
+        let h = Harness()
+        let ctx = await h.unlocked()
+        ctx.ocrBuffer.replace(with: "alpha\nbeta")
+        ctx.ocrBuffer.isExpanded = true
+        ctx.ocrBuffer.isPresentingCapture = true
+
+        await h.app.lock()
+        #expect(ctx.ocrBuffer.isEmpty)
+        #expect(!ctx.ocrBuffer.isExpanded)
+        #expect(!ctx.ocrBuffer.isPresentingCapture)
+        #expect(h.app.context == nil)
+    }
+
+    @Test func applyOCRBufferLineInsertsWhenFocusedAndFallsBackToCopyOtherwise() async {
+        @MainActor final class FocusProbe {
+            var hasFocus = true
+            var inserted: [String] = []
+        }
+        let h = Harness()
+        let probe = FocusProbe()
+        h.app.insertIntoActiveInput = { text in
+            guard probe.hasFocus else { return false }
+            probe.inserted.append(text)
+            return true
+        }
+        let ctx = await h.unlocked()
+
+        // Active input focused: inserts directly without touching system clipboard.
+        #expect(ctx.applyOCRBufferLine("alice@example.com") == true)
+        #expect(probe.inserted == ["alice@example.com"])
+        #expect(h.clipboard.copied.isEmpty)
+        #expect(h.app.hud.current?.text == "已填入输入框")
+
+        // No input focused: falls back to expiring clipboard copy.
+        probe.hasFocus = false
+        #expect(ctx.applyOCRBufferLine("S3cret!") == false)
+        #expect(probe.inserted == ["alice@example.com"])
+        #expect(h.clipboard.copied.last?.0 == "S3cret!")
+        #expect(h.clipboard.copied.last?.1 == 60)
+        #expect(h.app.hud.current?.text == "已拷贝 OCR 内容，60 秒后清除")
+    }
+}

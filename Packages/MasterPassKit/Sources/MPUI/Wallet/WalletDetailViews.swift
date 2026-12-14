@@ -40,7 +40,10 @@ struct WalletDetailView: View {
             Button("取消", role: .cancel) {}
             Button("存储") { if let r = renaming { Task { await model.rename(r.name, account: r.account) } } }
         }
-        .sheet(isPresented: $showSecrets, onDismiss: model.clearSecrets) { WalletSecretsView(model: model, account: nil) }
+        .sheet(isPresented: $showSecrets, onDismiss: model.clearSecrets) {
+            WalletSecretsView(model: model, account: nil)
+                .sheetHUD(model.ctx.hud)
+        }
         .alert("标记为已备份？", isPresented: $confirmMarkBackedUp) {
             Button("取消", role: .cancel) {}
             Button("标记为已备份") { Task { await model.markBackedUp() } }
@@ -233,6 +236,7 @@ struct AccountDetailView: View {
         .subpage(verbatim: model.account(accountID)?.name ?? L("收款"))
         .sheet(isPresented: $exportKey, onDismiss: model.clearSecrets) {
             WalletSecretsView(model: model, account: model.account(accountID))
+                .sheetHUD(model.ctx.hud)
         }
         .task { await model.load() }
     }

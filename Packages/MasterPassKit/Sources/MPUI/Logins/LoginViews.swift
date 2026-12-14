@@ -23,7 +23,7 @@ struct LoginsTab: View {
             SearchableTabContent(search: search, destination: { row in
                 row.kind == .login ? LoginRoute.detail(row.id) : LoginRoute.item(row.id)
             }) { list }
-                .tabRoot("密码", tabBarVisible: model.router.path.isEmpty)
+                .tabRoot("密码", tabBarVisible: model.router.path.isEmpty) { ctx.ocrBuffer.isPresentingCapture = true }
                 .globalSearch(search)
                 .floatingButton("新建密码") { model.router.present(.edit(nil)) }
                 .navigationDestination(for: LoginRoute.self) { route in
@@ -40,12 +40,16 @@ struct LoginsTab: View {
         }
         .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
         .sheet(item: $router.sheet, onDismiss: { Task { await model.load() } }) { sheet in
-            switch sheet {
-            case .edit(let id):
-                LoginEditView(model: LoginEditModel(id: id, ctx: ctx)) { createdID in
-                    model.router.push(.detail(createdID))
+            Group {
+                switch sheet {
+                case .edit(let id):
+                    LoginEditView(model: LoginEditModel(id: id, ctx: ctx)) { createdID in
+                        model.router.push(.detail(createdID))
+                    }
                 }
             }
+            .ocrBufferOverlay(ctx: ctx)
+            .sheetHUD(ctx.hud)
         }
         .confirmationDialog("此密码关联了验证码", isPresented: Binding(get: { archiveAsk != nil }, set: { if !$0 { archiveAsk = nil } }),
                             titleVisibility: .visible, presenting: archiveAsk) { row in
@@ -177,6 +181,8 @@ struct LoginDetailView: View {
         .floatingButton("编辑", systemImage: "pencil") { editing = true }
         .sheet(isPresented: $editing, onDismiss: { Task { await model.load() } }) {
             LoginEditView(model: LoginEditModel(id: model.id, ctx: ctx))
+                .ocrBufferOverlay(ctx: ctx)
+                .sheetHUD(ctx.hud)
         }
         .confirmationDialog("此密码关联了验证码", isPresented: Binding(get: { askCascade != nil }, set: { if !$0 { askCascade = nil } }),
                             titleVisibility: .visible, presenting: askCascade) { archive in

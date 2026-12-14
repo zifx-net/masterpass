@@ -20,7 +20,7 @@ struct WalletsTab: View {
         NavigationStack(path: $router.path) {
             SearchableTabContent(search: search, destination: { WalletRoute.item($0.id) }) { list }
                 .globalSearch(search)
-                .tabRoot("钱包", tabBarVisible: model.router.path.isEmpty)
+                .tabRoot("钱包", tabBarVisible: model.router.path.isEmpty) { ctx.ocrBuffer.isPresentingCapture = true }
                 .floatingMenu("添加钱包") {
                     Button { model.router.present(.create) } label: { Label("创建钱包", systemImage: "plus") }
                     Button { model.router.present(.importMnemonic) } label: { Label("导入助记词", systemImage: "text.word.spacing") }
@@ -41,12 +41,16 @@ struct WalletsTab: View {
         }
         .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
         .sheet(item: $router.sheet, onDismiss: { Task { await model.load() } }) { sheet in
-            switch sheet {
-            case .create: WalletCreateView(model: WalletCreateModel(ctx: ctx))
-            case .importMnemonic: MnemonicImportView(model: MnemonicImportModel(ctx: ctx))
-            case .importKey: SingleKeyImportView(model: SingleKeyImportModel(ctx: ctx, watchOnly: false))
-            case .watch: SingleKeyImportView(model: SingleKeyImportModel(ctx: ctx, watchOnly: true))
+            Group {
+                switch sheet {
+                case .create: WalletCreateView(model: WalletCreateModel(ctx: ctx))
+                case .importMnemonic: MnemonicImportView(model: MnemonicImportModel(ctx: ctx))
+                case .importKey: SingleKeyImportView(model: SingleKeyImportModel(ctx: ctx, watchOnly: false))
+                case .watch: SingleKeyImportView(model: SingleKeyImportModel(ctx: ctx, watchOnly: true))
+                }
             }
+            .ocrBufferOverlay(ctx: ctx)
+            .sheetHUD(ctx.hud)
         }
         .task { await model.load() }
     }

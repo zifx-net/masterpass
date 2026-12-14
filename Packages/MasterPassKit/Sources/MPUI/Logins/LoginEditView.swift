@@ -63,6 +63,7 @@ struct LoginEditView: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 Image(systemName: "dice")
                     .foregroundStyle(.tint)
+                    .preserveKeyboardOnTap()
                     .onTapGesture { model.generate() }
                     .onLongPressGesture { showRules = true }
                     .sensoryFeedback(.impact, trigger: model.password)

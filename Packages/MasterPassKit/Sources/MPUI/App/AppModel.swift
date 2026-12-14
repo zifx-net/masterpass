@@ -124,7 +124,8 @@ public final class AppModel {
             await env.events.publish(.lifecycleChanged([]))
         }
         let settings = (try? await env.loadSettings(in: session)) ?? .default
-        context = VaultContext(env: env, session: session, hud: hud, settings: settings, navigation: navigation, app: self)
+        context = VaultContext(env: env, session: session, hud: hud, settings: settings, navigation: navigation,
+                               insertIntoActiveInput: insertIntoActiveInput, app: self)
         autoBiometricsAllowed = false
         phase = .unlocked
         touch()
@@ -137,6 +138,7 @@ public final class AppModel {
         autoLockTask?.cancel()
         await env.lock.lock(reason: reason)       // keys wiped first: no further decryption possible
         await env.searchIndex.purge()             // decrypted search fields released with the session
+        context?.ocrBuffer.clear()
         context = nil                             // drops every ViewModel and the secrets they hold
         pendingKit = nil
         unlockMessage = nil
@@ -157,6 +159,7 @@ public final class AppModel {
     /// Called after restoring a vault from onboarding: transitions directly to the lock screen.
     public func didRestoreVault() async {
         autoLockTask?.cancel()
+        context?.ocrBuffer.clear()
         context = nil
         pendingKit = nil
         navigation.reset()
@@ -168,6 +171,7 @@ public final class AppModel {
 
     /// Called after wipe / restore: back to start.
     func reset() async {
+        context?.ocrBuffer.clear()
         context = nil
         navigation.reset()
         phase = .loading
@@ -246,6 +250,8 @@ public final class AppModel {
     public var debuggerAttached: @MainActor () -> Bool = { false }
     /// Injected in `RootView` to confirm live UIApplication foreground & protected-data state before Face ID.
     public var canPromptBiometrics: @MainActor () -> Bool = { true }
+    /// Injected in `RootView` to insert OCR buffer text directly into the currently focused text input.
+    public var insertIntoActiveInput: @MainActor (String) -> Bool = { _ in false }
 }
 
 /// Display strings of a freshly generated emergency kit.
@@ -305,17 +311,25 @@ public final class NavigationMemory {
 /// Unlocked-state dependencies shared by all screens.
 @MainActor @Observable
 public final class VaultContext {
+    /// Upper bound for OCR clipboard expiration even if user sets clipboardClear to `.never`.
+    public static let maxOCRClipboardSeconds = 120
+
     public let env: AppEnvironment
     public let session: VaultSession
     public let hud: HUDCenter
     public var settings: AppSettings
     public let navigation: NavigationMemory
+    public let ocrBuffer = OCRBuffer()
+    /// Attempts to insert text into the currently focused input; returns `false` if none is focused.
+    public var insertIntoActiveInput: @MainActor (String) -> Bool
     weak var app: AppModel?
 
     init(env: AppEnvironment, session: VaultSession, hud: HUDCenter, settings: AppSettings,
-         navigation: NavigationMemory = NavigationMemory(), app: AppModel?) {
+         navigation: NavigationMemory = NavigationMemory(),
+         insertIntoActiveInput: @escaping @MainActor (String) -> Bool = { _ in false },
+         app: AppModel?) {
         self.env = env; self.session = session; self.hud = hud; self.settings = settings
-        self.navigation = navigation; self.app = app
+        self.navigation = navigation; self.insertIntoActiveInput = insertIntoActiveInput; self.app = app
     }
 
     /// Copies with local-only + expiration and shows "N 秒后清除".
@@ -323,6 +337,26 @@ public final class VaultContext {
         let seconds = settings.clipboardClear == .never ? nil : settings.clipboardClear.rawValue
         env.services.clipboard.copy(text, expiresAfter: seconds)
         hud.show(seconds.map { L("已拷贝\(label)，\($0) 秒后清除") } ?? L("已拷贝\(label)"))
+    }
+
+    /// Copies OCR buffer text with local-only + bounded expiration (never permanent).
+    public func copyFromOCRBuffer(_ text: String) {
+        let configured = settings.clipboardClear == .never ? Self.maxOCRClipboardSeconds : settings.clipboardClear.rawValue
+        let seconds = min(configured, Self.maxOCRClipboardSeconds)
+        env.services.clipboard.copy(text, expiresAfter: seconds)
+        hud.show(L("已拷贝 OCR 内容，\(seconds) 秒后清除"))
+    }
+
+    /// Inserts `text` directly into the currently focused input field if one is active;
+    /// otherwise copies it into the local-only expiring clipboard. Returns `true` when inserted directly.
+    @discardableResult
+    public func applyOCRBufferLine(_ text: String) -> Bool {
+        if insertIntoActiveInput(text) {
+            hud.show(L("已填入输入框"))
+            return true
+        }
+        copyFromOCRBuffer(text)
+        return false
     }
 
     public func updateSettings(_ change: (inout AppSettings) -> Void) async {

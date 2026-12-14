@@ -45,6 +45,7 @@ struct RecoveryKitSettingsView: View {
         }
         .sheet(item: Binding(get: { model.newKit }, set: { if $0 == nil { model.dismissKit() } })) {
             RecoveryKitView(kit: $0) { text, label in model.ctx.copy(text, label: label) }
+                .sheetHUD(model.ctx.hud)
         }
     }
 }

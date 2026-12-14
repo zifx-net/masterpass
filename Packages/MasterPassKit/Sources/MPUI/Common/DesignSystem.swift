@@ -22,20 +22,26 @@ enum Metrics {
 extension View {
     /// Standard grouped list used by every list screen.
     func mpList() -> some View {
-        listStyle(.insetGrouped).listSectionSpacing(Metrics.sectionSpacing)
+        listStyle(.insetGrouped)
+            .listSectionSpacing(Metrics.sectionSpacing)
+            .scrollDismissesKeyboard(.interactively)
     }
 
     /// Standard grouped form used by every form, settings page and sheet.
     func mpForm() -> some View {
-        formStyle(.grouped).listSectionSpacing(Metrics.sectionSpacing)
+        formStyle(.grouped)
+            .listSectionSpacing(Metrics.sectionSpacing)
+            .scrollDismissesKeyboard(.interactively)
     }
 
-    /// Tab root page: compact centered title, same as every pushed page, so titles never jump in size.
+    /// Tab root page: leading title with optional trailing OCR button.
     /// Tab bar visibility is driven directly by `router.path.isEmpty` instead of `.toolbar(.hidden, for: .tabBar)`
     /// on pushed subpages, avoiding the ~150ms post-pop delay waiting for the subpage to tear down.
-    func tabRoot(_ title: LocalizedStringResource, tabBarVisible: Bool = true) -> some View {
-        navigationTitle(Text(title))
+    func tabRoot(_ title: LocalizedStringResource, tabBarVisible: Bool = true,
+                 onOCR: (() -> Void)? = nil) -> some View {
+        navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(TabRootToolbar(title: title, onOCR: onOCR))
             .toolbar(tabBarVisible ? .visible : .hidden, for: .tabBar)
     }
 
@@ -63,6 +69,56 @@ extension View {
                 }
             }
         }
+    }
+}
+
+/// Leading title + optional trailing OCR action for tab root navigation bars.
+/// Uses `.fixedSize()` so UIKit's `UIBarButtonItem` never compresses the title into "...",
+/// and hides the iOS 26+ Liquid Glass button platter behind the title.
+private struct TabRootToolbar: ViewModifier {
+    let title: LocalizedStringResource
+    let onOCR: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    titleLabel
+                }
+                .sharedBackgroundVisibility(.hidden)
+                if let onOCR {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        ocrButton(action: onOCR)
+                    }
+                }
+            }
+        } else {
+            content.toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    titleLabel
+                }
+                if let onOCR {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        ocrButton(action: onOCR)
+                    }
+                }
+            }
+        }
+    }
+
+    private var titleLabel: some View {
+        Text(title)
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    private func ocrButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "doc.text.viewfinder")
+        }
+        .accessibilityLabel(Text("OCR 识别"))
     }
 }
 

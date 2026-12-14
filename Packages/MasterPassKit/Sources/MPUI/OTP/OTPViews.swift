@@ -42,7 +42,7 @@ struct OTPTab: View {
         NavigationStack(path: $router.path) {
             SearchableTabContent(search: search, destination: { OTPListModel.Route.item($0.id) }) { list }
                 .globalSearch(search)
-                .tabRoot("验证码", tabBarVisible: model.router.path.isEmpty)
+                .tabRoot("验证码", tabBarVisible: model.router.path.isEmpty) { ctx.ocrBuffer.isPresentingCapture = true }
                 .floatingButton("添加验证码") { model.router.present(.add) }
                 .navigationDestination(for: OTPListModel.Route.self) { route in
                     switch route {
@@ -57,14 +57,18 @@ struct OTPTab: View {
         }
         .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
         .sheet(item: $router.sheet, onDismiss: { Task { await model.load() } }) { sheet in
-            switch sheet {
-            case .add:
-                OTPAddView(model: OTPAddModel(ctx: ctx)) { createdID in
-                    model.router.push(.detail(createdID))
+            Group {
+                switch sheet {
+                case .add:
+                    OTPAddView(model: OTPAddModel(ctx: ctx)) { createdID in
+                        model.router.push(.detail(createdID))
+                    }
+                case .edit(let id):
+                    OTPAddView(model: OTPAddModel(ctx: ctx, editing: id))
                 }
-            case .edit(let id):
-                OTPAddView(model: OTPAddModel(ctx: ctx, editing: id))
             }
+            .ocrBufferOverlay(ctx: ctx)
+            .sheetHUD(ctx.hud)
         }
         .confirmationDialog("删除验证码前，请先在对应网站上关闭两步验证，否则可能无法登录。",
                             isPresented: Binding(get: { deleteAsk != nil }, set: { if !$0 { deleteAsk = nil } }),
@@ -470,6 +474,8 @@ struct OTPDetailView: View {
         .floatingButton("编辑", systemImage: "pencil") { editing = true }
         .sheet(isPresented: $editing, onDismiss: { Task { await model.load() } }) {
             OTPAddView(model: OTPAddModel(ctx: ctx, editing: model.id))
+                .ocrBufferOverlay(ctx: ctx)
+                .sheetHUD(ctx.hud)
         }
         .confirmationDialog("删除验证码前，请先在对应网站上关闭两步验证，否则可能无法登录。", isPresented: $confirmDelete,
                             titleVisibility: .visible) {

@@ -2,12 +2,14 @@
 import SwiftUI
 import MPDomain
 
-/// HUD toast pinned to the top of the window.
+/// HUD toast pinned to the top of the window or presented sheet.
 struct HUDOverlay: View {
     @Bindable var hud: HUDCenter
+    /// Only the root overlay plays haptics so mirrored sheet overlays do not double-fire.
+    var haptics = true
 
     var body: some View {
-        VStack {
+        let toast = VStack {
             if let message = hud.current {
                 HStack(spacing: 10) {
                     Image(systemName: message.isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
@@ -28,8 +30,21 @@ struct HUDOverlay: View {
         }
         .padding(.top, 4)
         .animation(.snappy, value: hud.current)
-        .sensoryFeedback(.success, trigger: hud.successTick)
-        .sensoryFeedback(.error, trigger: hud.errorTick)
+
+        if haptics {
+            toast
+                .sensoryFeedback(.success, trigger: hud.successTick)
+                .sensoryFeedback(.error, trigger: hud.errorTick)
+        } else {
+            toast
+        }
+    }
+}
+
+extension View {
+    /// Mirrors the HUD inside a presented sheet (UIKit sheets cover the root `HUDOverlay`).
+    func sheetHUD(_ hud: HUDCenter) -> some View {
+        overlay { HUDOverlay(hud: hud, haptics: false) }
     }
 }
 

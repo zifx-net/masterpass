@@ -157,7 +157,7 @@ struct NotesTab: View {
         NavigationStack(path: $router.path) {
             SearchableTabContent(search: search, destination: { NoteListModel.Route.item($0.id) }) { list }
                 .globalSearch(search)
-                .tabRoot("笔记", tabBarVisible: model.router.path.isEmpty)
+                .tabRoot("笔记", tabBarVisible: model.router.path.isEmpty) { ctx.ocrBuffer.isPresentingCapture = true }
                 .floatingButton("新建笔记") { model.router.push(.editor(nil)) }
                 .navigationDestination(for: NoteListModel.Route.self) { route in
                     switch route {
@@ -222,6 +222,7 @@ struct NoteEditorView: View {
     var body: some View {
         TextEditor(text: $model.text)
             .focused($focused)
+            .scrollDismissesKeyboard(.interactively)
             .padding(.horizontal)
             .subpage(verbatim: model.title.isEmpty ? L("新笔记") : model.title)
             .toolbar {
