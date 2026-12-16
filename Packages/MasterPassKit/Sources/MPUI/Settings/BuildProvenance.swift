@@ -4,9 +4,9 @@ import Foundation
 /// against the exact Git commit, Tag, and GitHub Release Mach-O SHA-256.
 public struct BuildProvenance: Sendable, Equatable {
     /// Updated automatically by `scripts/bump-version.sh` and `scripts/build-and-hash.sh`.
-    public static let injectedCommitHash = "cfc53618bff5"
+    public static let injectedCommitHash = "1398a93a6291"
     /// Updated automatically by `scripts/bump-version.sh` and `scripts/build-and-hash.sh`.
-    public static let injectedGitTag = "v1.0.7"
+    public static let injectedGitTag = "v1.0.8"
     /// Public source-available repository URL (replace `OWNER` before the first public release).
     public static let repositoryURLString = "https://github.com/zifx-net/masterpass"
     /// Base URL of the multilingual MasterPass privacy policy page.
