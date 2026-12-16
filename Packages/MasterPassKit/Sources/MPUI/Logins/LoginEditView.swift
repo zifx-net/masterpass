@@ -108,6 +108,7 @@ struct LoginEditView: View {
                                 Image(systemName: isRevealed ? "eye.slash" : "eye")
                             }
                             .buttonStyle(.borderless)
+                            .preserveKeyboardOnTap()
                         }
                     } else {
                         TextField("值", text: $field.value)

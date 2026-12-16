@@ -172,6 +172,9 @@ struct NotesTab: View {
         }
         .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
         .task { await model.load() }
+        .onChange(of: ctx.notesRevision) { _, _ in
+            Task { await model.load(); await search.run() }
+        }
     }
 
     private var list: some View {
@@ -188,6 +191,7 @@ struct NotesTab: View {
         .mpList()
         .safeAreaPadding(.bottom, 72)
         .emptyState(model.rows.isEmpty, "还没有笔记", systemImage: "note.text")
+        .refreshable { await model.load() }
     }
 
     private func noteRow(_ row: ItemRow) -> some View {

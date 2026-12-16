@@ -14036,6 +14036,174 @@
           }
         }
       }
+    },
+    "重新识别将覆盖已编辑的内容" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Re-recognizing will overwrite your edits."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再認識すると編集した内容が上書きされます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다시 인식하면 편집한 내용이 덮어씌워집니다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新辨識將覆蓋已編輯的內容"
+          }
+        }
+      }
+    },
+    "重新识别" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Re-recognize"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再認識"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다시 인식"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新辨識"
+          }
+        }
+      }
+    },
+    "保留当前文本" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Current Text"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在のテキストを保持"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 텍스트 유지"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留目前文字"
+          }
+        }
+      }
+    },
+    "确认后将存入应用内存缓冲，点悬浮条可直接填入当前输入框，也可随时拷贝到安全剪贴板。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmed lines stay in an in-memory buffer. Tap the floating bar to insert directly into the active input, or copy to the secure clipboard anytime."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確定した内容はアプリ内のメモリバッファに保持されます。フローティングバーをタップして入力欄に直接挿入するか、いつでも安全なクリップボードへコピーできます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "확인된 내용은 앱 메모리 버퍼에 저장됩니다. 플로팅 바를 탭해 현재 입력란에 바로 입력하거나 언제든 보안 클립보드로 복사할 수 있습니다."
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確認後將存入 App 記憶體緩衝，點選懸浮列可直接填入目前輸入框，也可隨時拷貝到安全剪貼簿。"
+          }
+        }
+      }
+    },
+    "已放入 OCR 缓冲" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added to OCR buffer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OCR バッファに追加しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OCR 버퍼에 추가됨"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已放入 OCR 緩衝"
+          }
+        }
+      }
+    },
+    "已追加到 OCR 缓冲" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appended to OCR buffer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OCR バッファに追記しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OCR 버퍼에 추가됨"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已附加到 OCR 緩衝"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

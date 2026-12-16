@@ -1235,4 +1235,25 @@ import MPOTP
         #expect(h.clipboard.copied.last?.1 == 60)
         #expect(h.app.hud.current?.text == "已拷贝 OCR 内容，60 秒后清除")
     }
+
+    @Test func saveOCRNotePersistsNoteAndBumpsRevision() async throws {
+        let h = Harness()
+        let ctx = await h.unlocked()
+        let list = NoteListModel(ctx: ctx)
+        await list.load()
+        #expect(list.rows.isEmpty)
+        #expect(ctx.notesRevision == 0)
+
+        // Blank text does not create a note or bump revision.
+        #expect(await ctx.saveOCRNote("   \n\t  ") == false)
+        #expect(ctx.notesRevision == 0)
+
+        #expect(await ctx.saveOCRNote("  Recovery Backup\nLine 2  ") == true)
+        #expect(ctx.notesRevision == 1)
+        #expect(h.app.hud.current?.text == "已存为新笔记")
+
+        await list.load()
+        #expect(list.rows.count == 1)
+        #expect(list.rows.first?.title == "Recovery Backup")
+    }
 }

@@ -22,6 +22,9 @@ struct OCRCaptureSheet: View {
     @State private var syncRevision = 0
     @State private var lineCount = 0
     @State private var isTextEmpty = true
+    @State private var lastRecognizedText = ""
+    @State private var hasManualEdit = false
+    @State private var pendingCorrectionRerun = false
     @State private var usesLanguageCorrection = false
     @State private var sourceImages: [OCRImageInput] = []
     @State private var isRecognizing = false
@@ -29,7 +32,7 @@ struct OCRCaptureSheet: View {
     @State private var showCamera = false
     @State private var cameraDenied = false
     @State private var selectedPhotos: [PhotosPickerItem] = []
-    @State private var recognizeTask: Task<Void, Never>?
+    @State private var workTask: Task<Void, Never>?
 
     var body: some View {
         NavigationStack {
@@ -87,20 +90,32 @@ struct OCRCaptureSheet: View {
             }
             .onChange(of: usesLanguageCorrection) { _, _ in
                 guard !sourceImages.isEmpty else { return }
-                runOCR(on: sourceImages)
+                if hasManualEdit {
+                    pendingCorrectionRerun = true
+                } else {
+                    runOCR(on: sourceImages)
+                }
             }
             .onChange(of: selectedPhotos) { _, items in
                 guard !items.isEmpty else { return }
-                Task { await loadPhotos(items) }
+                startLoadPhotos(items)
+            }
+            .onChange(of: ctx.ocrBuffer.isPresentingCapture) { _, presenting in
+                if !presenting {
+                    showCamera = false
+                    cleanup()
+                }
+            }
+            .confirmationDialog("重新识别将覆盖已编辑的内容", isPresented: $pendingCorrectionRerun, titleVisibility: .visible) {
+                Button("重新识别", role: .destructive) {
+                    guard !sourceImages.isEmpty else { return }
+                    runOCR(on: sourceImages)
+                }
+                Button("保留当前文本", role: .cancel) {}
             }
             .onDisappear {
                 guard !showCamera else { return }
-                recognizeTask?.cancel()
-                recognizeTask = nil
-                sourceImages = []
-                draft.text = ""
-                lineCount = 0
-                isTextEmpty = true
+                cleanup()
             }
         }
     }
@@ -132,6 +147,7 @@ struct OCRCaptureSheet: View {
                     if empty != isTextEmpty { isTextEmpty = empty }
                     let count = OCRBuffer.countNonEmptyLines(in: newText)
                     if count != lineCount { lineCount = count }
+                    if newText != lastRecognizedText { hasManualEdit = true }
                 }
                 .frame(height: 220)
                 if isTextEmpty {
@@ -154,7 +170,7 @@ struct OCRCaptureSheet: View {
                 }
             }
         } footer: {
-            Text("确认后将存入应用内存缓冲，并自动拷贝到安全剪贴板，可在任意输入框原生粘贴。")
+            Text("确认后将存入应用内存缓冲，点悬浮条可直接填入当前输入框，也可随时拷贝到安全剪贴板。")
         }
     }
 
@@ -193,93 +209,121 @@ struct OCRCaptureSheet: View {
         }
     }
 
+    private func cleanup() {
+        workTask?.cancel()
+        workTask = nil
+        isRecognizing = false
+        sourceImages = []
+        draft.text = ""
+        lastRecognizedText = ""
+        hasManualEdit = false
+        pendingCorrectionRerun = false
+        syncRevision &+= 1
+        lineCount = 0
+        isTextEmpty = true
+    }
+
     private func handleCapturedImages(_ images: [OCRImageInput]) {
         guard !images.isEmpty else { return }
         sourceImages = images
         runOCR(on: images)
     }
 
-    private func loadPhotos(_ items: [PhotosPickerItem]) async {
+    private func startLoadPhotos(_ items: [PhotosPickerItem]) {
         ActiveTextInput.dismissKeyboard()
         selectedPhotos = []
+        workTask?.cancel()
         errorMessage = nil
-        var decoded: [OCRImageInput] = []
-        decoded.reserveCapacity(items.count)
-        for item in items {
-            if let data = try? await item.loadTransferable(type: Data.self),
-               let uiImage = UIImage(data: data),
-               let input = uiImage.ocrImageInput() {
-                decoded.append(input)
+        isRecognizing = true
+        let correction = usesLanguageCorrection
+        workTask = Task {
+            var decoded: [OCRImageInput] = []
+            decoded.reserveCapacity(items.count)
+            for item in items {
+                guard !Task.isCancelled else {
+                    isRecognizing = false
+                    return
+                }
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    let input = await Task.detached(priority: .userInitiated) {
+                        OCREngine.decodeDownsampled(data: data)
+                    }.value
+                    if let input { decoded.append(input) }
+                }
             }
+            guard !Task.isCancelled else {
+                isRecognizing = false
+                return
+            }
+            guard !decoded.isEmpty else {
+                isRecognizing = false
+                errorMessage = L("无法读取所选图片")
+                return
+            }
+            sourceImages = decoded
+            await recognizeNow(on: decoded, usesLanguageCorrection: correction)
         }
-        guard !decoded.isEmpty else {
-            errorMessage = L("无法读取所选图片")
-            return
-        }
-        handleCapturedImages(decoded)
     }
 
     private func applyProgrammaticText(_ newText: String) {
         draft.text = newText
+        lastRecognizedText = newText
+        hasManualEdit = false
         syncRevision &+= 1
         isTextEmpty = newText.isEmpty
         lineCount = OCRBuffer.countNonEmptyLines(in: newText)
     }
 
     private func runOCR(on images: [OCRImageInput]) {
-        recognizeTask?.cancel()
+        workTask?.cancel()
         errorMessage = nil
         isRecognizing = true
         let correction = usesLanguageCorrection
-        recognizeTask = Task {
-            do {
-                let recognized = try await OCREngine.recognize(images: images, usesLanguageCorrection: correction)
-                guard !Task.isCancelled else { return }
-                isRecognizing = false
-                if recognized.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    errorMessage = L("未识别到文字，请重新拍摄或选择清晰图片")
-                    return
-                }
-                applyProgrammaticText(recognized)
-            } catch is CancellationError {
-                isRecognizing = false
-            } catch {
-                isRecognizing = false
-                errorMessage = error.localizedDescription
+        workTask = Task {
+            await recognizeNow(on: images, usesLanguageCorrection: correction)
+        }
+    }
+
+    private func recognizeNow(on images: [OCRImageInput], usesLanguageCorrection: Bool) async {
+        do {
+            let recognized = try await OCREngine.recognize(images: images, usesLanguageCorrection: usesLanguageCorrection)
+            guard !Task.isCancelled else { return }
+            isRecognizing = false
+            if recognized.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                errorMessage = L("未识别到文字，请重新拍摄或选择清晰图片")
+                return
             }
+            applyProgrammaticText(recognized)
+        } catch is CancellationError {
+            isRecognizing = false
+        } catch {
+            isRecognizing = false
+            errorMessage = error.localizedDescription
         }
     }
 
     private func confirmReplace() {
         ActiveTextInput.dismissKeyboard()
         ctx.ocrBuffer.replace(with: draft.text)
-        if !ctx.ocrBuffer.joinedText.isEmpty {
-            ctx.copyFromOCRBuffer(ctx.ocrBuffer.joinedText)
+        if !ctx.ocrBuffer.isEmpty {
+            ctx.hud.show(L("已放入 OCR 缓冲"))
         }
         dismiss()
     }
 
     private func confirmAppend() {
         ActiveTextInput.dismissKeyboard()
-        let added = OCRBuffer.parseLines(from: draft.text).joined(separator: "\n")
+        let addedCount = OCRBuffer.countNonEmptyLines(in: draft.text)
         ctx.ocrBuffer.append(draft.text)
-        if !added.isEmpty {
-            ctx.copyFromOCRBuffer(added)
+        if addedCount > 0 {
+            ctx.hud.show(L("已追加到 OCR 缓冲"))
         }
         dismiss()
     }
 
     private func saveAsNewNote() async {
         ActiveTextInput.dismissKeyboard()
-        let trimmed = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        let title = trimmed.split(separator: "\n", maxSplits: 1).first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
-        let item = Item(createdAt: ctx.env.clock.now, payload: .note(Note(title: title, pinned: false)))
-        let ok = await ctx.perform {
-            try await ctx.env.save(item, secret: .note(NoteSecret(body: trimmed)), in: ctx.session)
-        }
-        if ok {
-            ctx.hud.show(L("已存为新笔记"))
+        if await ctx.saveOCRNote(draft.text) {
             dismiss()
         }
     }

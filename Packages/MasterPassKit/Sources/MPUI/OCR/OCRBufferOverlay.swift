@@ -7,7 +7,7 @@ import SwiftUI
 struct OCRBufferOverlay: View {
     let ctx: VaultContext
     var bottomInset: CGFloat = Metrics.fabMargin
-    @State private var captured = UIScreen.main.isCaptured
+    @State private var captured = Self.isAnyScreenCaptured()
 
     var body: some View {
         let buffer = ctx.ocrBuffer
@@ -32,9 +32,18 @@ struct OCRBufferOverlay: View {
         .padding(.bottom, bottomInset)
         .animation(.snappy, value: buffer.isExpanded)
         .animation(.snappy, value: buffer.lines)
-        .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
-            captured = UIScreen.main.isCaptured
+        .onAppear {
+            captured = Self.isAnyScreenCaptured()
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
+            captured = Self.isAnyScreenCaptured()
+        }
+    }
+
+    private static func isAnyScreenCaptured() -> Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen }
+            .contains { $0.isCaptured }
     }
 
     private func collapsedPill(_ buffer: OCRBuffer) -> some View {

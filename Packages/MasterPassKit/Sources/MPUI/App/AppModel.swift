@@ -320,6 +320,8 @@ public final class VaultContext {
     public var settings: AppSettings
     public let navigation: NavigationMemory
     public let ocrBuffer = OCRBuffer()
+    /// Incremented when a note is created outside `NotesTab` (e.g. from `OCRCaptureSheet`) so the list reloads.
+    public private(set) var notesRevision = 0
     /// Attempts to insert text into the currently focused input; returns `false` if none is focused.
     public var insertIntoActiveInput: @MainActor (String) -> Bool
     weak var app: AppModel?
@@ -357,6 +359,24 @@ public final class VaultContext {
         }
         copyFromOCRBuffer(text)
         return false
+    }
+
+    /// Saves verified OCR text as a new encrypted note and notifies `NotesTab` to reload.
+    @discardableResult
+    public func saveOCRNote(_ rawText: String) async -> Bool {
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let title = trimmed.split(separator: "\n", maxSplits: 1).first
+            .map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+        let item = Item(createdAt: env.clock.now, payload: .note(Note(title: title, pinned: false)))
+        let ok = await perform {
+            try await env.save(item, secret: .note(NoteSecret(body: trimmed)), in: session)
+        }
+        if ok {
+            notesRevision &+= 1
+            hud.show(L("已存为新笔记"))
+        }
+        return ok
     }
 
     public func updateSettings(_ change: (inout AppSettings) -> Void) async {

@@ -10,9 +10,27 @@ struct OCRImageInput: @unchecked Sendable {
 }
 
 extension UIImage {
-    func ocrImageInput() -> OCRImageInput? {
+    /// Converts to a bounded-size `OCRImageInput` so large camera scans never spike RAM
+    /// (and never trigger `didReceiveMemoryWarningNotification` vault lock).
+    func ocrImageInput(maxPixelSize: Int = OCREngine.maxPixelDimension) -> OCRImageInput? {
         guard let cgImage else { return nil }
-        return OCRImageInput(cgImage: cgImage, orientation: Self.cgOrientation(from: imageOrientation))
+        let maxSide = max(cgImage.width, cgImage.height)
+        if maxSide <= maxPixelSize {
+            return OCRImageInput(cgImage: cgImage, orientation: Self.cgOrientation(from: imageOrientation))
+        }
+        let ratio = CGFloat(maxPixelSize) / CGFloat(maxSide)
+        let targetSize = CGSize(
+            width: max(1, (size.width * scale * ratio).rounded()),
+            height: max(1, (size.height * scale * ratio).rounded())
+        )
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let resized = UIGraphicsImageRenderer(size: targetSize, format: format).image { _ in
+            draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+        guard let resizedCG = resized.cgImage else { return nil }
+        return OCRImageInput(cgImage: resizedCG, orientation: .up)
     }
 
     private static func cgOrientation(from orientation: UIImage.Orientation) -> CGImagePropertyOrientation {
@@ -32,6 +50,30 @@ extension UIImage {
 
 /// On-device Vision OCR engine (`VNRecognizeTextRequest`, accurate level, automatic language detection).
 enum OCREngine {
+    /// Maximum pixel dimension for decoded OCR inputs: keeps Vision text sharp while capping
+    /// per-image bitmap memory (~10-15 MB instead of ~180 MB for 48 MP HEIC photos).
+    static let maxPixelDimension = 2560
+    /// Preferred languages aligned with MasterPass's 5 localizations to improve short CJK lines.
+    static let preferredLanguages = ["zh-Hans", "zh-Hant", "en-US", "ja-JP", "ko-KR"]
+
+    /// Decodes image data directly into a downsampled, EXIF-oriented `CGImage` without full-resolution allocation.
+    static func decodeDownsampled(data: Data, maxPixelSize: Int = maxPixelDimension) -> OCRImageInput? {
+        let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
+            return nil
+        }
+        let thumbOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOptions as CFDictionary) else {
+            return nil
+        }
+        return OCRImageInput(cgImage: cgImage, orientation: .up)
+    }
+
     static func recognize(images: [OCRImageInput], usesLanguageCorrection: Bool) async throws -> String {
         guard !images.isEmpty else { return "" }
         return try await Task.detached(priority: .userInitiated) {
@@ -50,6 +92,7 @@ enum OCREngine {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.automaticallyDetectsLanguage = true
+        request.recognitionLanguages = preferredLanguages
         request.usesLanguageCorrection = usesLanguageCorrection
 
         let handler = VNImageRequestHandler(cgImage: input.cgImage, orientation: input.orientation, options: [:])
