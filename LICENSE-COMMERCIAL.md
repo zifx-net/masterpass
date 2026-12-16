@@ -41,7 +41,7 @@ Please email the contact address below with the following details for a prompt r
 
 ## 3. Official Contact
 
-- **Official Commercial Licensing Email**: `harido@zifx.net`
+- **Official Commercial Licensing Email**: `zox@zifx.net`
 - **Suggested Subject Line**: `[MasterPass Commercial License] <Company or Name> - <Brief Use Case>`
 
 Inquiries are typically answered within 3 business days. A Commercial License takes effect **only** after mutual agreement and receipt of a formal written authorization email (or signed agreement) from the official email address above.
@@ -91,7 +91,7 @@ MasterPass 采用**双许可（Source-Available）**模式。如果您希望在�
 
 ## 三、联系邮箱
 
-- **商业授权唯一官方联系邮箱**：`harido@zifx.net`
+- **商业授权唯一官方联系邮箱**：`zox@zifx.net`
 - **邮件主题建议**：`[MasterPass Commercial License] <公司或个人名称> - <用途简述>`
 
 收到邮件后通常会在 3 个工作日内回复沟通授权范围与报价；商业授权仅在双方达成一致并收到作者从上述邮箱发出的**书面授权确认邮件（或正式签署协议）**后生效。

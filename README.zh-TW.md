@@ -21,7 +21,7 @@
 > 1. **非商用免費授權**：僅限個人學習、研究、私人自用與非商用修改，詳見 [LICENSE-NONCOMMERCIAL.txt](./LICENSE-NONCOMMERCIAL.txt)。
 > 2. **商業授權許可**：任何商業用途（包括但不限於上架應用商店、企業/組織內部商用部署、內購/廣告變現、付費或課程綑綁分發）均須**提前聯絡作者取得書面電子郵件授權**，詳見 [LICENSE-COMMERCIAL.md](./LICENSE-COMMERCIAL.md)。
 >
-> **商業授權聯絡信箱**：`harido@zifx.net`
+> **商業授權聯絡信箱**：`zox@zifx.net`
 
 ---
 

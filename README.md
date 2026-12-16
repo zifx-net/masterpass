@@ -21,7 +21,7 @@
 > 1. **Non-Commercial Free License**: Strictly for personal learning, research, private self-use, and private non-commercial modifications. See [LICENSE-NONCOMMERCIAL.txt](./LICENSE-NONCOMMERCIAL.txt).
 > 2. **Commercial License**: Any commercial use (including App Store/third-party distribution, enterprise/organizational deployment, monetization via IAP/ads, paid or course-bundled distribution) requires **prior written email authorization from the author**. See [LICENSE-COMMERCIAL.md](./LICENSE-COMMERCIAL.md).
 >
-> **Commercial Licensing Contact**: `harido@zifx.net`
+> **Commercial Licensing Contact**: `zox@zifx.net`
 
 ---
 

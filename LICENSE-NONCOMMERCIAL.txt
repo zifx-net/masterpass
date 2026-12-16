@@ -2,7 +2,7 @@
 MASTERPASS SOURCE-AVAILABLE NON-COMMERCIAL LICENSE (VERSION 1.0)
 ================================================================================
 
-Copyright (c) 2026 harido <harido@zifx.net>. All Rights Reserved.
+Copyright (c) 2026 zoxzng <zox@zifx.net>. All Rights Reserved.
 
 IMPORTANT NOTICE:
 This software is SOURCE-AVAILABLE, NOT OPEN SOURCE (as defined by the Open
@@ -17,7 +17,7 @@ translation below, the English text shall prevail.
 --------------------------------------------------------------------------------
 1. DEFINITIONS
 --------------------------------------------------------------------------------
-- "Author" means the copyright holder of MasterPass (harido, harido@zifx.net).
+- "Author" means the copyright holder of MasterPass (zoxzng, zox@zifx.net).
 - "Software" means the source code, scripts, build configurations, and
   documentation published in this repository, EXCLUDING Brand Assets.
 - "Brand Assets" means the MasterPass name, app icon, shield-keyhole logo,
@@ -95,7 +95,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 MASTERPASS 源码可见非商用许可协议（中文参考译文 · 1.0 版）
 ================================================================================
 
-版权所有 (c) 2026 harido <harido@zifx.net>。保留所有权利。
+版权所有 (c) 2026 zoxzng <zox@zifx.net>。保留所有权利。
 
 重要提示：
 本软件采用「源码可见（Source-Available）」模式，不属于 OSI 定义的开源软件。
@@ -108,7 +108,7 @@ MASTERPASS 源码可见非商用许可协议（中文参考译文 · 1.0 版）
 --------------------------------------------------------------------------------
 一、定义
 --------------------------------------------------------------------------------
-- 「作者」指 MasterPass 的著作权人（harido，联系邮箱：harido@zifx.net）。
+- 「作者」指 MasterPass 的著作权人（zoxzng，联系邮箱：zox@zifx.net）。
 - 「本软件」指本仓库公开的源代码、构建脚本、配置文件与文档，不包含「品牌素材」。
 - 「品牌素材」指 MasterPass 名称、应用图标、盾牌锁孔标识、商标、应用商店截图、
   宣传文案及其他品牌视觉资产。

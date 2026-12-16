@@ -21,7 +21,7 @@
 > 1. **비상업적 무료 라이선스**: 개인 학습, 연구, 개인적 자가 사용 및 비상업적 개인 수정에 엄격히 한정됩니다. 자세한 내용은 [LICENSE-NONCOMMERCIAL.txt](./LICENSE-NONCOMMERCIAL.txt)를 참조하세요.
 > 2. **상업적 라이선스**: 모든 상업적 이용(App Store/제3자 배포, 기업/조직 내 상업적 배포, 인앱 결제/광고를 통한 수익화, 유료 배포 또는 강의 번들 배포 포함)에는 **작성자의 사전 서면 이메일 승인**이 필요합니다. 자세한 내용은 [LICENSE-COMMERCIAL.md](./LICENSE-COMMERCIAL.md)를 참조하세요.
 >
-> **상업적 라이선스 문의**: `harido@zifx.net`
+> **상업적 라이선스 문의**: `zox@zifx.net`
 
 ---
 
