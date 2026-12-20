@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>MasterPass</title>
+  <defs>
+    <linearGradient id="brand-gradient" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F43F4E"/>
+      <stop offset="50%" stop-color="#CC1A38"/>
+      <stop offset="100%" stop-color="#560A22"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="1024" height="1024" rx="229" ry="229" fill="url(#brand-gradient)"/>
+  <path
+    fill="#FFFFFF"
+    fill-rule="evenodd"
+    d="M 512 163.84
+       L 788.48 261.12
+       L 788.48 512
+       C 788.48 686.08 655.36 788.48 512 860.16
+       C 368.64 788.48 235.52 686.08 235.52 512
+       L 235.52 261.12
+       Z
+       M 554.305 509.644
+       A 90.112 90.112 0 1 0 469.695 509.644
+       L 445.44 650.24
+       Q 443.392 670.72 465.92 670.72
+       L 558.08 670.72
+       Q 580.608 670.72 578.56 650.24
+       Z"
+  />
+</svg>
