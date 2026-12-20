@@ -4,9 +4,9 @@ import Foundation
 /// against the exact Git commit, Tag, and public GitHub Actions build / SLSA Attestation.
 public struct BuildProvenance: Sendable, Equatable {
     /// Updated automatically by `scripts/bump-version.sh` and `.github/workflows/release.yml`.
-    public static let injectedCommitHash = "1398a93a6291"
+    public static let injectedCommitHash = "f09333c59337"
     /// Updated automatically by `scripts/bump-version.sh` and `.github/workflows/release.yml`.
-    public static let injectedGitTag = "v1.0.8"
+    public static let injectedGitTag = "v1.1.0"
     /// Public GPLv3 open-source repository URL.
     public static let repositoryURLString = "https://github.com/zifx-net/masterpass"
     /// Base URL of the multilingual MasterPass privacy policy page.
