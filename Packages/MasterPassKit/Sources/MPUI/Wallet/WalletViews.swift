@@ -6,6 +6,7 @@ struct WalletsTab: View {
     let ctx: VaultContext
     @State private var model: WalletListModel
     @State private var search: GlobalSearchModel
+    @State private var loadedRevision = -1
 
     init(ctx: VaultContext) {
         self.ctx = ctx
@@ -36,11 +37,11 @@ struct WalletsTab: View {
                 }
                 .onChange(of: model.router.path) { _, p in
                     ctx.navigation.walletsPath = p
-                    if p.isEmpty { Task { await model.load(); await search.run() } }
+                    if p.isEmpty { Task { await reload() } }
                 }
         }
         .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
-        .sheet(item: $router.sheet, onDismiss: { Task { await model.load() } }) { sheet in
+        .sheet(item: $router.sheet, onDismiss: { Task { await reload() } }) { sheet in
             Group {
                 switch sheet {
                 case .create: WalletCreateView(model: WalletCreateModel(ctx: ctx))
@@ -52,7 +53,20 @@ struct WalletsTab: View {
             .ocrBufferOverlay(ctx: ctx)
             .sheetHUD(ctx.hud)
         }
-        .task { await model.load() }
+        .task { await reload() }
+        .onChange(of: ctx.itemsRevision) { _, _ in
+            if ctx.navigation.selectedTab == .wallets { Task { await reload() } }
+        }
+        .onChange(of: ctx.navigation.selectedTab) { _, tab in
+            if tab == .wallets, loadedRevision != ctx.itemsRevision { Task { await reload() } }
+        }
+    }
+
+    private func reload() async {
+        let rev = ctx.itemsRevision
+        await model.load()
+        await search.run()
+        loadedRevision = rev
     }
 
     private var list: some View {

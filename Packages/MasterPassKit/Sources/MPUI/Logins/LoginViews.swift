@@ -8,6 +8,7 @@ struct LoginsTab: View {
     @State private var model: LoginListModel
     @State private var search: GlobalSearchModel
     @State private var archiveAsk: ItemRow?
+    @State private var loadedRevision = -1
 
     init(ctx: VaultContext) {
         self.ctx = ctx
@@ -35,11 +36,11 @@ struct LoginsTab: View {
                 }
                 .onChange(of: model.router.path) { _, path in
                     ctx.navigation.loginsPath = path
-                    if path.isEmpty { Task { await search.run() } }
+                    if path.isEmpty { Task { await reload() } }
                 }
         }
         .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
-        .sheet(item: $router.sheet, onDismiss: { Task { await model.load() } }) { sheet in
+        .sheet(item: $router.sheet, onDismiss: { Task { await reload() } }) { sheet in
             Group {
                 switch sheet {
                 case .edit(let id):
@@ -56,7 +57,20 @@ struct LoginsTab: View {
             Button("归档密码和验证码") { Task { await model.archive(row.id, cascade: .includeLinkedTOTP) } }
             Button("仅归档密码") { Task { await model.archive(row.id, cascade: .itemOnly) } }
         }
-        .task { await model.load() }
+        .task { await reload() }
+        .onChange(of: ctx.itemsRevision) { _, _ in
+            if ctx.navigation.selectedTab == .logins { Task { await reload() } }
+        }
+        .onChange(of: ctx.navigation.selectedTab) { _, tab in
+            if tab == .logins, loadedRevision != ctx.itemsRevision { Task { await reload() } }
+        }
+    }
+
+    private func reload() async {
+        let rev = ctx.itemsRevision
+        await model.load()
+        await search.run()
+        loadedRevision = rev
     }
 
     private var list: some View {

@@ -52,11 +52,11 @@ struct OTPTab: View {
                 }
                 .onChange(of: model.router.path) { _, path in
                     ctx.navigation.otpPath = path
-                    if path.isEmpty { Task { await model.load(); await search.run() } }
+                    if path.isEmpty { Task { await reload() } }
                 }
         }
         .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
-        .sheet(item: $router.sheet, onDismiss: { Task { await model.load() } }) { sheet in
+        .sheet(item: $router.sheet, onDismiss: { Task { await reload() } }) { sheet in
             Group {
                 switch sheet {
                 case .add:
@@ -75,8 +75,16 @@ struct OTPTab: View {
                             titleVisibility: .visible, presenting: deleteAsk) { id in
             Button("删除验证码", role: .destructive) { Task { await model.delete(id) } }
         }
-        .onAppear { Task { await model.load() } }
+        .onAppear { Task { await reload() } }
         .onDisappear { if model.router.path.isEmpty { model.release() } }
+        .onChange(of: ctx.itemsRevision) { _, _ in
+            if ctx.navigation.selectedTab == .otp, model.router.path.isEmpty { Task { await reload() } }
+        }
+    }
+
+    private func reload() async {
+        await model.load()
+        await search.run()
     }
 
     private var list: some View {

@@ -266,6 +266,46 @@ import MPOTP
         #expect(await !h.env.searchIndex.isBuilt)
     }
 
+    @Test func updatingLoginTitleAndLifecycleBumpsItemsRevisionAndLockUnregisters() async throws {
+        let h = Harness()
+        let ctx = await h.unlocked()
+        let initialSubscribers = await h.env.events.subscriberCount
+        #expect(initialSubscribers >= 1)
+
+        let item = try await h.addLogin("Old Title", in: ctx)
+        let list = LoginListModel(ctx: ctx)
+        await list.load()
+        #expect(list.rows.map(\.title) == ["Old Title"])
+
+        let revBeforeEdit = ctx.itemsRevision
+        let edit = LoginEditModel(id: item.id, ctx: ctx)
+        await edit.load()
+        edit.title = "New Title"
+        #expect(await edit.save())
+
+        // Wait for the EventBus stream task to deliver `.itemsChanged` to VaultContext.
+        for _ in 0..<40 where ctx.itemsRevision == revBeforeEdit {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(ctx.itemsRevision > revBeforeEdit)
+
+        await list.load()
+        #expect(list.rows.map(\.title) == ["New Title"])
+
+        let revBeforeArchive = ctx.itemsRevision
+        try await h.env.archive([item.id], archive: true, cascade: .itemOnly, in: ctx.session)
+        for _ in 0..<40 where ctx.itemsRevision == revBeforeArchive {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(ctx.itemsRevision > revBeforeArchive)
+
+        await h.app.lock()
+        for _ in 0..<40 where await h.env.events.subscriberCount >= initialSubscribers {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(await h.env.events.subscriberCount < initialSubscribers)
+    }
+
     @Test func memoryWarningLocks() async throws {
         let h = Harness()
         _ = await h.unlocked()

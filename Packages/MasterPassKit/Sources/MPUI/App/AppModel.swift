@@ -124,8 +124,10 @@ public final class AppModel {
             await env.events.publish(.lifecycleChanged([]))
         }
         let settings = (try? await env.loadSettings(in: session)) ?? .default
-        context = VaultContext(env: env, session: session, hud: hud, settings: settings, navigation: navigation,
+        let ctx = VaultContext(env: env, session: session, hud: hud, settings: settings, navigation: navigation,
                                insertIntoActiveInput: insertIntoActiveInput, app: self)
+        await ctx.startObservingEvents()
+        context = ctx
         autoBiometricsAllowed = false
         phase = .unlocked
         touch()
@@ -138,6 +140,7 @@ public final class AppModel {
         autoLockTask?.cancel()
         await env.lock.lock(reason: reason)       // keys wiped first: no further decryption possible
         await env.searchIndex.purge()             // decrypted search fields released with the session
+        context?.stopObservingEvents()
         context?.ocrBuffer.clear()
         context = nil                             // drops every ViewModel and the secrets they hold
         pendingKit = nil
@@ -159,6 +162,7 @@ public final class AppModel {
     /// Called after restoring a vault from onboarding: transitions directly to the lock screen.
     public func didRestoreVault() async {
         autoLockTask?.cancel()
+        context?.stopObservingEvents()
         context?.ocrBuffer.clear()
         context = nil
         pendingKit = nil
@@ -171,6 +175,7 @@ public final class AppModel {
 
     /// Called after wipe / restore: back to start.
     func reset() async {
+        context?.stopObservingEvents()
         context?.ocrBuffer.clear()
         context = nil
         navigation.reset()
@@ -320,11 +325,15 @@ public final class VaultContext {
     public var settings: AppSettings
     public let navigation: NavigationMemory
     public let ocrBuffer = OCRBuffer()
+    /// Incremented whenever any item or lifecycle change is published on `env.events`,
+    /// so mounted list tabs stay in sync with edits made in detail sheets, other tabs, or settings.
+    public private(set) var itemsRevision = 0
     /// Incremented when a note is created outside `NotesTab` (e.g. from `OCRCaptureSheet`) so the list reloads.
     public private(set) var notesRevision = 0
     /// Attempts to insert text into the currently focused input; returns `false` if none is focused.
     public var insertIntoActiveInput: @MainActor (String) -> Bool
     weak var app: AppModel?
+    private var eventTask: Task<Void, Never>?
 
     init(env: AppEnvironment, session: VaultSession, hud: HUDCenter, settings: AppSettings,
          navigation: NavigationMemory = NavigationMemory(),
@@ -332,6 +341,28 @@ public final class VaultContext {
          app: AppModel?) {
         self.env = env; self.session = session; self.hud = hud; self.settings = settings
         self.navigation = navigation; self.insertIntoActiveInput = insertIntoActiveInput; self.app = app
+    }
+
+    /// Subscribes to `env.events` before returning so subsequent mutations bump `itemsRevision`.
+    func startObservingEvents() async {
+        guard eventTask == nil else { return }
+        let stream = await env.events.stream()
+        eventTask = Task { @MainActor [weak self] in
+            for await event in stream {
+                guard !Task.isCancelled, let self else { break }
+                switch event {
+                case .itemsChanged, .lifecycleChanged:
+                    self.itemsRevision &+= 1
+                case .locked, .unlocked, .backupStateChanged:
+                    break
+                }
+            }
+        }
+    }
+
+    func stopObservingEvents() {
+        eventTask?.cancel()
+        eventTask = nil
     }
 
     /// Copies with local-only + expiration and shows "N 秒后清除".

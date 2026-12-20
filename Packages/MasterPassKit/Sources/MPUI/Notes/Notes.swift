@@ -143,6 +143,7 @@ struct NotesTab: View {
     let ctx: VaultContext
     @State private var model: NoteListModel
     @State private var search: GlobalSearchModel
+    @State private var loadedRevision = -1
 
     init(ctx: VaultContext) {
         self.ctx = ctx
@@ -167,14 +168,24 @@ struct NotesTab: View {
                 }
                 .onChange(of: model.router.path) { _, path in
                     ctx.navigation.setNotesPath(path)
-                    if path.isEmpty { Task { await model.load(); await search.run() } }
+                    if path.isEmpty { Task { await reload() } }
                 }
         }
         .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
-        .task { await model.load() }
-        .onChange(of: ctx.notesRevision) { _, _ in
-            Task { await model.load(); await search.run() }
+        .task { await reload() }
+        .onChange(of: ctx.itemsRevision) { _, _ in
+            if ctx.navigation.selectedTab == .notes { Task { await reload() } }
         }
+        .onChange(of: ctx.navigation.selectedTab) { _, tab in
+            if tab == .notes, loadedRevision != ctx.itemsRevision { Task { await reload() } }
+        }
+    }
+
+    private func reload() async {
+        let rev = ctx.itemsRevision
+        await model.load()
+        await search.run()
+        loadedRevision = rev
     }
 
     private var list: some View {
