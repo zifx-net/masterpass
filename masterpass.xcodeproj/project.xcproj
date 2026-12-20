@@ -109,7 +109,7 @@
         "CODE_SIGN_ENTITLEMENTS[config=Debug]": "Config/masterpass.entitlements",
         "CODE_SIGN_ENTITLEMENTS[config=Release]": "Config/masterpass.entitlements",
         "CODE_SIGN_STYLE": "Automatic",
-        "CURRENT_PROJECT_VERSION": "12",
+        "CURRENT_PROJECT_VERSION": "13",
         "DEVELOPMENT_TEAM": "WXV69KG8PL",
         "ENABLE_PREVIEWS": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",

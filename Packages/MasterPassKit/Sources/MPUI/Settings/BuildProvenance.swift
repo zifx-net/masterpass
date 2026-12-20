@@ -4,7 +4,7 @@ import Foundation
 /// against the exact Git commit, Tag, and public GitHub Actions build / SLSA Attestation.
 public struct BuildProvenance: Sendable, Equatable {
     /// Updated automatically by `scripts/bump-version.sh` and `.github/workflows/release.yml`.
-    public static let injectedCommitHash = "f09333c59337"
+    public static let injectedCommitHash = "eff4ec062c73"
     /// Updated automatically by `scripts/bump-version.sh` and `.github/workflows/release.yml`.
     public static let injectedGitTag = "v1.1.0"
     /// Public GPLv3 open-source repository URL.
