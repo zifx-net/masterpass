@@ -16,7 +16,7 @@
 >
 > MasterPass 是依據 [GNU GPLv3](./LICENSE) 發布的**開源軟體**。原始碼完全公開，方便獨立安全稽核、本機自行編譯，以及驗證 App Store 官方正式包與公開原始碼的一致性，證明不含隱藏功能或後門。
 >
-> - **官方 App Store 分發**：作為本專案唯一著作權人（`Copyright (c) 2026 zoxzng`），作者於 Apple App Store 提供官方簽章付費版本，用於支持專案的長期開發與維護。
+> - **官方 App Store 分發**：作為本專案唯一著作權人（`Copyright (c) 2026 zoxzng (zifx.net)`），作者於 Apple App Store 提供官方簽章付費版本，用於支持專案的長期開發與維護。
 > - **Copyleft 提示**：任何對本原始碼的二次分發或衍生作品均須嚴格遵守 [GPLv3](./LICENSE)（含以 GPLv3 公開完整對應原始碼）；未經作者另行授權，第三方不得將基於 GPLv3 的建置包上架 Apple App Store。
 > - **聯絡信箱**：`zox@zifx.net`
 

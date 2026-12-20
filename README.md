@@ -16,7 +16,7 @@
 >
 > MasterPass is **open-source software** licensed under the [GNU GPLv3](./LICENSE) so anyone can audit the code, compile it locally, and verify that official App Store releases match this public source code with no hidden functionality or backdoors.
 >
-> - **Official App Store Builds**: As the sole copyright holder (`Copyright (c) 2026 zoxzng`), the author publishes official signed builds on the Apple App Store to fund ongoing development and maintenance.
+> - **Official App Store Builds**: As the sole copyright holder (`Copyright (c) 2026 zoxzng (zifx.net)`), the author publishes official signed builds on the Apple App Store to fund ongoing development and maintenance.
 > - **Copyleft Notice**: Any redistribution or derivative work of the source code must comply with [GPLv3](./LICENSE) (including disclosing complete corresponding source code under GPLv3). Third parties may **not** publish GPLv3 builds to the Apple App Store without separate authorization from the author.
 > - **Contact**: `zox@zifx.net`
 
