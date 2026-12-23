@@ -35,14 +35,13 @@ extension View {
     }
 
     /// Tab root page: leading title with optional trailing OCR button.
-    /// Tab bar visibility is driven directly by `router.path.isEmpty` instead of `.toolbar(.hidden, for: .tabBar)`
-    /// on pushed subpages, avoiding the ~150ms post-pop delay waiting for the subpage to tear down.
+    /// In compact width, tab bar visibility follows `tabBarVisible`; in regular width (unfolded
+    /// iPhone Duo / sidebar mode), the navigation container keeps the sidebar toggle available.
     func tabRoot(_ title: LocalizedStringResource, tabBarVisible: Bool = true,
                  onOCR: (() -> Void)? = nil) -> some View {
         navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
-            .modifier(TabRootToolbar(title: title, onOCR: onOCR))
-            .toolbar(tabBarVisible ? .visible : .hidden, for: .tabBar)
+            .modifier(TabRootToolbar(title: title, tabBarVisible: tabBarVisible, onOCR: onOCR))
     }
 
     /// Pushed (second-level) page: inline title (tab bar visibility is owned by the enclosing tab).
@@ -77,32 +76,42 @@ extension View {
 /// and hides the iOS 26+ Liquid Glass button platter behind the title.
 private struct TabRootToolbar: ViewModifier {
     let title: LocalizedStringResource
+    let tabBarVisible: Bool
     let onOCR: (() -> Void)?
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    private var effectiveTabBarVisibility: Visibility {
+        horizontalSizeClass == .compact && !tabBarVisible ? .hidden : .visible
+    }
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    titleLabel
-                }
-                .sharedBackgroundVisibility(.hidden)
-                if let onOCR {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        ocrButton(action: onOCR)
+            content
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        titleLabel
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                    if let onOCR {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            ocrButton(action: onOCR)
+                        }
                     }
                 }
-            }
+                .toolbar(effectiveTabBarVisibility, for: .tabBar)
         } else {
-            content.toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    titleLabel
-                }
-                if let onOCR {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        ocrButton(action: onOCR)
+            content
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        titleLabel
+                    }
+                    if let onOCR {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            ocrButton(action: onOCR)
+                        }
                     }
                 }
-            }
+                .toolbar(effectiveTabBarVisibility, for: .tabBar)
         }
     }
 
@@ -186,13 +195,14 @@ struct QuickActionBar: View {
 
     var body: some View {
         Section {
-            HStack(spacing: Metrics.rowSpacing / 1.5) {
+            HStack(spacing: 8) {
                 ForEach(actions) { a in
                     Button(action: a.action) {
                         VStack(spacing: 4) {
                             Image(systemName: a.systemImage).font(.title3)
-                            Text(a.title).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
+                            Text(a.title).font(.caption2).lineLimit(1).minimumScaleFactor(0.75)
                         }
+                        .padding(.horizontal, 4)
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }

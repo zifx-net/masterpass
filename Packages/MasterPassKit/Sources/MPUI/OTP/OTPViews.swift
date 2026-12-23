@@ -28,6 +28,8 @@ struct OTPTab: View {
     @State private var model: OTPListModel
     @State private var search: GlobalSearchModel
     @State private var deleteAsk: ItemID?
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     init(ctx: VaultContext) {
         self.ctx = ctx
@@ -39,29 +41,36 @@ struct OTPTab: View {
 
     var body: some View {
         @Bindable var router = model.router
-        NavigationStack(path: $router.path) {
-            SearchableTabContent(search: search, destination: { OTPListModel.Route.item($0.id) }) { list }
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            SearchableTabContent(search: search, selection: $router.primaryRoute, destination: { row in
+                row.kind == .totp ? OTPListModel.Route.detail(row.id) : OTPListModel.Route.item(row.id)
+            }) { list }
                 .globalSearch(search)
                 .tabRoot("验证码", tabBarVisible: model.router.path.isEmpty) { ctx.ocrBuffer.isPresentingCapture = true }
                 .floatingButton("添加验证码") { model.router.present(.add) }
-                .navigationDestination(for: OTPListModel.Route.self) { route in
-                    switch route {
-                    case .detail(let id): OTPDetailView(ctx: ctx, id: id)
-                    case .item(let id): GenericItemDestination(ctx: ctx, id: id)
+        } detail: {
+            NavigationStack(path: $router.detailPath) {
+                detailRoot
+                    .navigationDestination(for: OTPListModel.Route.self) { route in
+                        switch route {
+                        case .detail(let id): OTPDetailView(ctx: ctx, id: id)
+                        case .item(let id): GenericItemDestination(ctx: ctx, id: id)
+                        }
                     }
-                }
-                .onChange(of: model.router.path) { _, path in
-                    ctx.navigation.otpPath = path
-                    if path.isEmpty { Task { await reload() } }
-                }
+            }
         }
-        .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
+        .navigationSplitViewStyle(.balanced)
+        .compactTabBarVisibility(model.router.path.isEmpty)
+        .onChange(of: model.router.path) { _, path in
+            ctx.navigation.otpPath = path
+            if path.isEmpty { Task { await reload() } }
+        }
         .sheet(item: $router.sheet, onDismiss: { Task { await reload() } }) { sheet in
             Group {
                 switch sheet {
                 case .add:
                     OTPAddView(model: OTPAddModel(ctx: ctx)) { createdID in
-                        model.router.push(.detail(createdID))
+                        model.router.primaryRoute = .detail(createdID)
                     }
                 case .edit(let id):
                     OTPAddView(model: OTPAddModel(ctx: ctx, editing: id))
@@ -76,9 +85,32 @@ struct OTPTab: View {
             Button("删除验证码", role: .destructive) { Task { await model.delete(id) } }
         }
         .onAppear { Task { await reload() } }
-        .onDisappear { if model.router.path.isEmpty { model.release() } }
+        .onDisappear { if ctx.navigation.selectedTab != .otp { model.release() } }
+        .onChange(of: ctx.navigation.selectedTab) { _, tab in
+            if tab == .otp { Task { await reload() } } else { model.release() }
+        }
         .onChange(of: ctx.itemsRevision) { _, _ in
-            if ctx.navigation.selectedTab == .otp, model.router.path.isEmpty { Task { await reload() } }
+            if ctx.navigation.selectedTab == .otp,
+               horizontalSizeClass == .regular || model.router.path.isEmpty {
+                Task { await reload() }
+            }
+        }
+    }
+
+    @ViewBuilder private var detailRoot: some View {
+        switch model.router.primaryRoute {
+        case .detail(let id):
+            OTPDetailView(ctx: ctx, id: id) {
+                model.router.primaryRoute = nil
+            }
+            .id(id)
+        case .item(let id):
+            GenericItemDestination(ctx: ctx, id: id) {
+                model.router.primaryRoute = nil
+            }
+            .id(id)
+        case nil:
+            DetailPlaceholder(title: "验证码", systemImage: "clock.badge.checkmark", description: "从左侧选择一项查看详情")
         }
     }
 
@@ -88,19 +120,20 @@ struct OTPTab: View {
     }
 
     private var list: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            List {
+        @Bindable var router = model.router
+        return TimelineView(.periodic(from: .now, by: 1)) { context in
+            List(selection: $router.primaryRoute) {
                 if !model.rows.isEmpty {
                     if model.favorites.isEmpty {
                         Section("全部 · \(model.others.count)") {
-                            ForEach(model.others) { rowView($0, date: context.date) }
+                            ForEach(model.others) { rowView($0, date: context.date).tag(OTPListModel.Route.detail($0.id)) }
                         }
                     } else {
                         Section("收藏") {
-                            ForEach(model.favorites) { rowView($0, date: context.date) }
+                            ForEach(model.favorites) { rowView($0, date: context.date).tag(OTPListModel.Route.detail($0.id)) }
                         }
                         Section("全部 · \(model.others.count)") {
-                            ForEach(model.others) { rowView($0, date: context.date) }
+                            ForEach(model.others) { rowView($0, date: context.date).tag(OTPListModel.Route.detail($0.id)) }
                         }
                     }
                 }
@@ -118,7 +151,9 @@ struct OTPTab: View {
             Avatar(text: row.entry.issuer)
             VStack(alignment: .leading, spacing: Metrics.textSpacing) {
                 HStack(spacing: 4) {
-                    Text(row.entry.issuer.isEmpty ? L("未命名") : row.entry.issuer).font(.subheadline)
+                    Text(row.entry.issuer.isEmpty ? L("未命名") : row.entry.issuer)
+                        .font(.subheadline)
+                        .lineLimit(1)
                     if row.entry.favorite {
                         Image(systemName: "star.fill").foregroundStyle(.yellow).font(.caption2)
                     }
@@ -126,17 +161,26 @@ struct OTPTab: View {
                 Text(OTPFormatting.group(w.current))
                     .font(.system(.title2, design: .monospaced).weight(.semibold))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .foregroundStyle(w.isUrgent ? .red : .primary)
-                if !row.entry.account.isEmpty { Text(row.entry.account).font(.footnote).foregroundStyle(.secondary) }
+                if !row.entry.account.isEmpty {
+                    Text(row.entry.account).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
-            Spacer()
+            Spacer(minLength: 6)
             VStack(alignment: .trailing, spacing: Metrics.textSpacing * 2) {
                 CountdownRing(remaining: w.secondsRemaining, period: row.entry.period)
-                if w.isUrgent { Text("下一个 \(OTPFormatting.group(w.next))").font(.caption2.monospaced()).foregroundStyle(.secondary) }
+                if w.isUrgent { Text("下一个 \(OTPFormatting.group(w.next))").font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1) }
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { model.copy(row, at: Date()) }
+        .onTapGesture {
+            model.copy(row, at: Date())
+            if horizontalSizeClass == .regular {
+                model.router.primaryRoute = .detail(row.id)
+            }
+        }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) { deleteAsk = row.id } label: { Label("删除", systemImage: "trash") }
             Button { Task { await model.archive(row.id) } } label: { Label("归档", systemImage: "archivebox") }.tint(.indigo)
@@ -153,7 +197,7 @@ struct OTPTab: View {
                 Label(row.entry.favorite ? "取消收藏" : "收藏", systemImage: row.entry.favorite ? "star.slash" : "star")
             }
             Button { model.router.present(.edit(row.id)) } label: { Label("编辑", systemImage: "pencil") }
-            Button { model.router.push(.detail(row.id)) } label: { Label("详细信息", systemImage: "info.circle") }
+            Button { model.router.primaryRoute = .detail(row.id) } label: { Label("详细信息", systemImage: "info.circle") }
             Button { Task { await model.archive(row.id) } } label: { Label("归档", systemImage: "archivebox") }
             Button(role: .destructive) { deleteAsk = row.id } label: { Label("删除", systemImage: "trash") }
         }
@@ -343,7 +387,8 @@ struct QRScannerScreen: View {
             }
             .overlay(alignment: .bottom) {
                 Text("将二维码置于取景框内").font(.footnote).foregroundStyle(.white)
-                    .padding(8).background(.black.opacity(0.5), in: Capsule()).padding(.bottom, 40)
+                    .padding(8).background(.black.opacity(0.5), in: Capsule())
+                    .modifier(HingeSafeBottomInsetModifier(baseInset: 40))
             }
     }
 }
@@ -414,14 +459,16 @@ struct QRScannerView: UIViewControllerRepresentable {
 
 struct OTPDetailView: View {
     let ctx: VaultContext
+    let onDeleted: (() -> Void)?
     @State private var model: OTPDetailModel
     @State private var confirmDelete = false
     @State private var editing = false
     @State private var exportURI: String?
     @Environment(\.dismiss) private var dismiss
 
-    init(ctx: VaultContext, id: ItemID) {
+    init(ctx: VaultContext, id: ItemID, onDeleted: (() -> Void)? = nil) {
         self.ctx = ctx
+        self.onDeleted = onDeleted
         _model = State(initialValue: OTPDetailModel(id: id, ctx: ctx))
     }
 
@@ -487,7 +534,13 @@ struct OTPDetailView: View {
         }
         .confirmationDialog("删除验证码前，请先在对应网站上关闭两步验证，否则可能无法登录。", isPresented: $confirmDelete,
                             titleVisibility: .visible) {
-            Button("删除验证码", role: .destructive) { Task { if await model.delete() { dismiss() } } }
+            Button("删除验证码", role: .destructive) {
+                Task {
+                    if await model.delete() {
+                        if let onDeleted { onDeleted() } else { dismiss() }
+                    }
+                }
+            }
         }
         .task { await model.load() }
     }

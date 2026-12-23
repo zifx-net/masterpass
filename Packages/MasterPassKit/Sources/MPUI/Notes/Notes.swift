@@ -144,6 +144,8 @@ struct NotesTab: View {
     @State private var model: NoteListModel
     @State private var search: GlobalSearchModel
     @State private var loadedRevision = -1
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var newNoteNonce = UUID()
 
     init(ctx: VaultContext) {
         self.ctx = ctx
@@ -155,29 +157,54 @@ struct NotesTab: View {
 
     var body: some View {
         @Bindable var router = model.router
-        NavigationStack(path: $router.path) {
-            SearchableTabContent(search: search, destination: { NoteListModel.Route.item($0.id) }) { list }
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            SearchableTabContent(search: search, selection: $router.primaryRoute, destination: { row in
+                row.kind == .note ? NoteListModel.Route.editor(row.id) : NoteListModel.Route.item(row.id)
+            }) { list }
                 .globalSearch(search)
                 .tabRoot("笔记", tabBarVisible: model.router.path.isEmpty) { ctx.ocrBuffer.isPresentingCapture = true }
-                .floatingButton("新建笔记") { model.router.push(.editor(nil)) }
-                .navigationDestination(for: NoteListModel.Route.self) { route in
-                    switch route {
-                    case .editor(let id): NoteEditorView(model: NoteEditorModel(id: id, ctx: ctx))
-                    case .item(let id): GenericItemDestination(ctx: ctx, id: id)
+                .floatingButton("新建笔记") {
+                    newNoteNonce = UUID()
+                    model.router.primaryRoute = .editor(nil)
+                }
+        } detail: {
+            NavigationStack(path: $router.detailPath) {
+                detailRoot
+                    .navigationDestination(for: NoteListModel.Route.self) { route in
+                        switch route {
+                        case .editor(let id): NoteEditorView(model: NoteEditorModel(id: id, ctx: ctx))
+                        case .item(let id): GenericItemDestination(ctx: ctx, id: id)
+                        }
                     }
-                }
-                .onChange(of: model.router.path) { _, path in
-                    ctx.navigation.setNotesPath(path)
-                    if path.isEmpty { Task { await reload() } }
-                }
+            }
         }
-        .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
+        .navigationSplitViewStyle(.balanced)
+        .compactTabBarVisibility(model.router.path.isEmpty)
+        .onChange(of: model.router.path) { _, path in
+            ctx.navigation.setNotesPath(path)
+            if path.isEmpty { Task { await reload() } }
+        }
         .task { await reload() }
         .onChange(of: ctx.itemsRevision) { _, _ in
             if ctx.navigation.selectedTab == .notes { Task { await reload() } }
         }
         .onChange(of: ctx.navigation.selectedTab) { _, tab in
             if tab == .notes, loadedRevision != ctx.itemsRevision { Task { await reload() } }
+        }
+    }
+
+    @ViewBuilder private var detailRoot: some View {
+        switch model.router.primaryRoute {
+        case .editor(let id):
+            NoteEditorView(model: NoteEditorModel(id: id, ctx: ctx))
+                .id(id.map { "note-\($0)" } ?? "new-\(newNoteNonce.uuidString)")
+        case .item(let id):
+            GenericItemDestination(ctx: ctx, id: id) {
+                model.router.primaryRoute = nil
+            }
+            .id(id)
+        case nil:
+            DetailPlaceholder(title: "笔记", systemImage: "note.text", description: "从左侧选择一项查看详情")
         }
     }
 
@@ -189,7 +216,8 @@ struct NotesTab: View {
     }
 
     private var list: some View {
-        List {
+        @Bindable var router = model.router
+        return List(selection: $router.primaryRoute) {
             let pinned = model.rows.filter(\.favorite)
             let others = model.rows.filter { !$0.favorite }
             if pinned.isEmpty {

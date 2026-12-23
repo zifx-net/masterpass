@@ -71,4 +71,27 @@ public final class Router<Route: Hashable, Sheet: Identifiable> {
     public func popToRoot() { path.removeAll() }
     public func present(_ sheet: Sheet) { self.sheet = sheet }
     public func dismissSheet() { sheet = nil }
+
+    /// Primary route shown in the detail column of a `NavigationSplitView` (`path.first`).
+    /// Setting a different route resets any nested detail sub-routes (`detailPath`).
+    public var primaryRoute: Route? {
+        get { path.first }
+        set {
+            if let newValue {
+                if path.first != newValue { path = [newValue] }
+            } else if !path.isEmpty {
+                path = []
+            }
+        }
+    }
+
+    /// Secondary routes pushed inside the detail column's `NavigationStack` (`path.dropFirst()`).
+    public var detailPath: [Route] {
+        get { path.count > 1 ? Array(path.dropFirst()) : [] }
+        set {
+            guard let first = path.first else { return }
+            let combined = [first] + newValue
+            if path != combined { path = combined }
+        }
+    }
 }

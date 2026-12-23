@@ -9,6 +9,7 @@ struct LoginsTab: View {
     @State private var search: GlobalSearchModel
     @State private var archiveAsk: ItemRow?
     @State private var loadedRevision = -1
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     init(ctx: VaultContext) {
         self.ctx = ctx
@@ -20,32 +21,40 @@ struct LoginsTab: View {
 
     var body: some View {
         @Bindable var router = model.router
-        NavigationStack(path: $router.path) {
-            SearchableTabContent(search: search, destination: { row in
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            SearchableTabContent(search: search, selection: $router.primaryRoute, destination: { row in
                 row.kind == .login ? LoginRoute.detail(row.id) : LoginRoute.item(row.id)
             }) { list }
                 .tabRoot("密码", tabBarVisible: model.router.path.isEmpty) { ctx.ocrBuffer.isPresentingCapture = true }
                 .globalSearch(search)
                 .floatingButton("新建密码") { model.router.present(.edit(nil)) }
-                .navigationDestination(for: LoginRoute.self) { route in
-                    switch route {
-                    case .detail(let id): LoginDetailView(ctx: ctx, id: id, router: model.router)
-                    case .history(let id): PasswordHistoryView(model: PasswordHistoryModel(id: id, ctx: ctx))
-                    case .item(let id): GenericItemDestination(ctx: ctx, id: id)
+        } detail: {
+            NavigationStack(path: $router.detailPath) {
+                detailRoot
+                    .navigationDestination(for: LoginRoute.self) { route in
+                        switch route {
+                        case .detail(let id):
+                            LoginDetailView(ctx: ctx, id: id, router: model.router)
+                        case .history(let id):
+                            PasswordHistoryView(model: PasswordHistoryModel(id: id, ctx: ctx))
+                        case .item(let id):
+                            GenericItemDestination(ctx: ctx, id: id)
+                        }
                     }
-                }
-                .onChange(of: model.router.path) { _, path in
-                    ctx.navigation.loginsPath = path
-                    if path.isEmpty { Task { await reload() } }
-                }
+            }
         }
-        .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
+        .navigationSplitViewStyle(.balanced)
+        .compactTabBarVisibility(model.router.path.isEmpty)
+        .onChange(of: model.router.path) { _, path in
+            ctx.navigation.loginsPath = path
+            if path.isEmpty { Task { await reload() } }
+        }
         .sheet(item: $router.sheet, onDismiss: { Task { await reload() } }) { sheet in
             Group {
                 switch sheet {
                 case .edit(let id):
                     LoginEditView(model: LoginEditModel(id: id, ctx: ctx)) { createdID in
-                        model.router.push(.detail(createdID))
+                        model.router.primaryRoute = .detail(createdID)
                     }
                 }
             }
@@ -66,6 +75,26 @@ struct LoginsTab: View {
         }
     }
 
+    @ViewBuilder private var detailRoot: some View {
+        switch model.router.primaryRoute {
+        case .detail(let id):
+            LoginDetailView(ctx: ctx, id: id, router: model.router) {
+                model.router.primaryRoute = nil
+            }
+            .id(id)
+        case .history(let id):
+            PasswordHistoryView(model: PasswordHistoryModel(id: id, ctx: ctx))
+                .id(id)
+        case .item(let id):
+            GenericItemDestination(ctx: ctx, id: id) {
+                model.router.primaryRoute = nil
+            }
+            .id(id)
+        case nil:
+            DetailPlaceholder(title: "密码", systemImage: "key", description: "从左侧选择一项查看详情")
+        }
+    }
+
     private func reload() async {
         let rev = ctx.itemsRevision
         await model.load()
@@ -74,7 +103,8 @@ struct LoginsTab: View {
     }
 
     private var list: some View {
-        List {
+        @Bindable var router = model.router
+        return List(selection: $router.primaryRoute) {
             if !model.rows.isEmpty {
                 if model.favorites.isEmpty {
                     Section("全部 · \(model.others.count)") { ForEach(model.others) { rowView($0) } }
@@ -121,15 +151,16 @@ struct LoginsTab: View {
 struct GenericItemDestination: View {
     let ctx: VaultContext
     let id: ItemID
+    var onDeleted: (() -> Void)? = nil
     @State private var item: Item?
 
     var body: some View {
         Group {
             switch item?.kind {
-            case .totp: OTPDetailView(ctx: ctx, id: id)
-            case .wallet: WalletDetailView(model: WalletDetailModel(id: id, ctx: ctx))
+            case .totp: OTPDetailView(ctx: ctx, id: id, onDeleted: onDeleted)
+            case .wallet: WalletDetailView(model: WalletDetailModel(id: id, ctx: ctx), onDeleted: onDeleted)
             case .note: NoteEditorView(model: NoteEditorModel(id: id, ctx: ctx))
-            case .login: LoginDetailView(ctx: ctx, id: id, router: nil)
+            case .login: LoginDetailView(ctx: ctx, id: id, router: nil, onDeleted: onDeleted)
             default: ProgressView()
             }
         }
@@ -140,6 +171,7 @@ struct GenericItemDestination: View {
 struct LoginDetailView: View {
     let ctx: VaultContext
     let router: Router<LoginRoute, LoginSheet>?
+    let onDeleted: (() -> Void)?
     @State private var model: LoginDetailModel
     @State private var editing = false
     @State private var askCascade: Bool?
@@ -147,8 +179,8 @@ struct LoginDetailView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
 
-    init(ctx: VaultContext, id: ItemID, router: Router<LoginRoute, LoginSheet>?) {
-        self.ctx = ctx; self.router = router
+    init(ctx: VaultContext, id: ItemID, router: Router<LoginRoute, LoginSheet>?, onDeleted: (() -> Void)? = nil) {
+        self.ctx = ctx; self.router = router; self.onDeleted = onDeleted
         _model = State(initialValue: LoginDetailModel(id: id, ctx: ctx))
     }
 
@@ -204,7 +236,13 @@ struct LoginDetailView: View {
             Button(archive ? "仅归档密码" : "仅取消归档密码") { Task { await model.setArchived(archive, cascade: .itemOnly) } }
         }
         .confirmationDialog("删除后会移到“最近删除”，保留 30 天", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("删除密码", role: .destructive) { Task { if await model.delete() { dismiss() } } }
+            Button("删除密码", role: .destructive) {
+                Task {
+                    if await model.delete() {
+                        if let onDeleted { onDeleted() } else { dismiss() }
+                    }
+                }
+            }
         }
         .task { await model.load() }
         .onDisappear { model.releaseSecrets() }

@@ -20,28 +20,34 @@ enum SecurityMonitor {
     }
 }
 
-/// Covers **every** window (including sheets and full-screen covers) while the app is not active,
-/// so the app-switcher snapshot never shows secrets (TECH §5.4, §8). SwiftUI overlays on the root
-/// view do not cover presented sheets; a separate high-level `UIWindow` does.
+/// Covers **every** window across all connected scenes (including sheets, full-screen covers,
+/// and foldable / Split View windows) while the app is not active, so the app-switcher snapshot
+/// never shows secrets (TECH §5.4, §8). SwiftUI overlays on the root view do not cover presented
+/// sheets; separate high-level `UIWindow`s per scene do.
 @MainActor
 final class PrivacyShield {
     static let shared = PrivacyShield()
-    private var window: UIWindow?
+    private var windows: [ObjectIdentifier: UIWindow] = [:]
 
     func show() {
-        guard window == nil,
-              let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
-        else { return }
-        let w = UIWindow(windowScene: scene)
-        w.windowLevel = .alert + 1
-        w.rootViewController = UIHostingController(rootView: PrivacyCover())
-        w.isHidden = false
-        window = w
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for scene in scenes {
+            let key = ObjectIdentifier(scene)
+            guard windows[key] == nil else { continue }
+            let w = UIWindow(windowScene: scene)
+            w.windowLevel = .alert + 1
+            w.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            w.rootViewController = UIHostingController(rootView: PrivacyCover())
+            w.isHidden = false
+            windows[key] = w
+        }
     }
 
     func hide() {
-        window?.isHidden = true
-        window = nil
+        for window in windows.values {
+            window.isHidden = true
+        }
+        windows.removeAll()
     }
 }
 #endif

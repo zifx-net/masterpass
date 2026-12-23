@@ -13,6 +13,7 @@ struct SettingsTab: View {
     @State private var wipeConfirm = false
     @State private var language = AppLanguage.current()
     @State private var languageRestart = false
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     init(ctx: VaultContext) {
         self.ctx = ctx
@@ -23,8 +24,8 @@ struct SettingsTab: View {
 
     var body: some View {
         @Bindable var router = model.router
-        NavigationStack(path: $router.path) {
-            Form {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            List(selection: $router.primaryRoute) {
                 Section {
                     NavigationLink(value: SettingsRoute.backup) {
                         SettingsLabel("远程备份", systemImage: "externaldrive.connected.to.line.below", color: .blue)
@@ -42,12 +43,17 @@ struct SettingsTab: View {
                     Button("抹掉本机数据", role: .destructive) { wipeConfirm = true }
                 } footer: { Text("抹掉会删除本机保险库和钥匙串条目，远程备份不受影响。") }
             }
-            .mpForm()
+            .mpList()
             .tabRoot("设置", tabBarVisible: model.router.path.isEmpty)
-            .navigationDestination(for: SettingsRoute.self) { destination($0) }
-            .onChange(of: model.router.path) { _, path in ctx.navigation.setSettingsPath(path) }
+        } detail: {
+            NavigationStack(path: $router.detailPath) {
+                detailRoot
+                    .navigationDestination(for: SettingsRoute.self) { destination($0) }
+            }
         }
-        .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
+        .navigationSplitViewStyle(.balanced)
+        .compactTabBarVisibility(model.router.path.isEmpty)
+        .onChange(of: model.router.path) { _, path in ctx.navigation.setSettingsPath(path) }
         .alert("输入主密码以开启 Face ID", isPresented: $askFaceIDPassword) {
             SecureField("主密码", text: $faceIDPassword)
             Button("取消", role: .cancel) { faceIDPassword = "" }
@@ -108,6 +114,15 @@ struct SettingsTab: View {
 
     private var generalSection: some View {
         Section {
+            NavigationLink(value: SettingsRoute.tabs) {
+                HStack {
+                    SettingsLabel("菜单显示", systemImage: "square.grid.2x2.fill", color: .purple)
+                    Spacer()
+                    Text("\(model.visibleTabCount)/5")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
             Picker(selection: binding(\.listSort)) {
                 Text("按名称").tag(ItemSortOrder.name)
                 Text("按修改时间").tag(ItemSortOrder.updatedAt)
@@ -153,6 +168,15 @@ struct SettingsTab: View {
         Binding(get: { model.settings[keyPath: key] }, set: { v in Task { await model.update { $0[keyPath: key] = v } } })
     }
 
+    @ViewBuilder private var detailRoot: some View {
+        if let route = model.router.primaryRoute {
+            destination(route)
+                .id(route)
+        } else {
+            DetailPlaceholder(title: "设置", systemImage: "gearshape", description: "从左侧选择一项查看详情")
+        }
+    }
+
     @ViewBuilder private func destination(_ route: SettingsRoute) -> some View {
         switch route {
         case .generator: GeneratorSettingsView(ctx: ctx)
@@ -162,8 +186,51 @@ struct SettingsTab: View {
         case .recoveryKit: RecoveryKitSettingsView(model: RecoveryKitModel(ctx: ctx))
         case .changePassword: ChangePasswordView(model: ChangePasswordModel(ctx: ctx))
         case .importData: ImportDataView(model: ImportDataModel(ctx: ctx))
+        case .tabs: TabMenuSettingsView(model: model)
         case .about: AboutView(ctx: ctx)
         case .item(let id): GenericItemDestination(ctx: ctx, id: id)
+        }
+    }
+}
+
+struct TabMenuSettingsView: View {
+    let model: SettingsModel
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(FeatureTab.allCases) { tab in
+                    let isOn = model.isTabEnabled(tab)
+                    Toggle(isOn: Binding(
+                        get: { model.isTabEnabled(tab) },
+                        set: { enabled in Task { await model.setTab(tab, enabled: enabled) } }
+                    )) {
+                        tabLabel(tab)
+                    }
+                    .disabled(isOn && !model.canDisable(tab))
+                }
+            } footer: {
+                Text("至少保留 3 个菜单（“设置”始终显示）。关闭菜单不会删除任何数据，随时可重新开启。")
+            }
+            Section {
+                HStack {
+                    SettingsLabel("设置", systemImage: "gearshape", color: .gray)
+                    Spacer()
+                    Text("始终显示")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .mpForm()
+        .subpage("菜单显示")
+    }
+
+    private func tabLabel(_ tab: FeatureTab) -> some View {
+        switch tab {
+        case .logins: SettingsLabel("密码", systemImage: "key.fill", color: .blue)
+        case .otp: SettingsLabel("验证码", systemImage: "clock.badge.checkmark", color: .orange)
+        case .wallets: SettingsLabel("钱包", systemImage: "wallet.bifold", color: .green)
+        case .notes: SettingsLabel("笔记", systemImage: "note.text", color: .yellow)
         }
     }
 }
@@ -174,20 +241,24 @@ struct ExportSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 20) {
-                Image(systemName: "externaldrive.badge.checkmark").font(.system(size: 56)).foregroundStyle(.tint)
-                Text("备份文件已就绪").font(.headline)
-                Text(url.lastPathComponent).font(.system(.subheadline, design: .monospaced)).foregroundStyle(.secondary)
-                Text("这是与远程备份相同的加密文件。恢复时需要主密码和 Secret Key。")
-                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                ShareLink(item: url) { Label("存储到“文件”或分享", systemImage: "square.and.arrow.up") }
-                    .buttonStyle(.borderedProminent)
+            ScrollView {
+                VStack(spacing: 20) {
+                    Image(systemName: "externaldrive.badge.checkmark").font(.system(size: 56)).foregroundStyle(.tint)
+                    Text("备份文件已就绪").font(.headline)
+                    Text(url.lastPathComponent).font(.system(.subheadline, design: .monospaced)).foregroundStyle(.secondary)
+                    Text("这是与远程备份相同的加密文件。恢复时需要主密码和 Secret Key。")
+                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    ShareLink(item: url) { Label("存储到“文件”或分享", systemImage: "square.and.arrow.up") }
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding()
+                .frame(maxWidth: .infinity)
             }
-            .padding()
+            .scrollBounceBehavior(.basedOnSize)
             .navigationTitle("导出加密数据库").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }
-        .presentationDetents([.medium])
+        .adaptiveMediumSheet()
     }
 }
 

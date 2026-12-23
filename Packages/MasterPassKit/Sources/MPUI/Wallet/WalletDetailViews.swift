@@ -5,6 +5,7 @@ import MPDomain
 
 struct WalletDetailView: View {
     @State var model: WalletDetailModel
+    var onDeleted: (() -> Void)? = nil
     @State private var renaming: (account: String?, name: String)?
     @State private var showSecrets = false
     @State private var confirmMarkBackedUp = false
@@ -56,7 +57,11 @@ struct WalletDetailView: View {
         }
         .sheet(isPresented: $typeName) {
             TypeToConfirm(prompt: "请输入钱包名称以确认删除", expected: model.wallet?.name ?? "", actionTitle: "删除钱包") {
-                Task { if await model.delete() { dismiss() } }
+                Task {
+                    if await model.delete() {
+                        if let onDeleted { onDeleted() } else { dismiss() }
+                    }
+                }
             }
         }
         .task { await model.load() }
@@ -212,33 +217,63 @@ struct AccountDetailView: View {
     @State private var exportKey = false
 
     var body: some View {
-        List {
+        Group {
             if let a = model.account(accountID) {
-                Section {
-                    VStack(spacing: Metrics.rowSpacing) {
-                        QRCodeImage(text: a.address).frame(width: 220, height: 220)
-                        HighlightedAddress(address: a.address)
-                        Text(a.path.isEmpty ? a.chain.displayName : "\(a.chain.displayName) · \(a.path)")
-                            .font(.caption).foregroundStyle(.secondary)
+                HingeSplitContainer {
+                    ScrollView {
+                        qrCard(a)
+                            .padding(.horizontal, Metrics.screenMargin)
+                            .padding(.vertical, Metrics.sectionSpacing)
+                            .frame(maxWidth: 420)
+                            .frame(maxWidth: .infinity)
                     }
-                    .frame(maxWidth: .infinity).padding(.vertical, Metrics.rowSpacing)
-                }
-                Section {
-                    Button { model.ctx.copy(a.address, label: L("地址")) } label: { Label("拷贝地址", systemImage: "doc.on.doc") }
-                    ShareLink(item: a.address) { Label("分享", systemImage: "square.and.arrow.up") }
-                    if model.wallet?.kind != .watch {
-                        Button { exportKey = true } label: { Label("导出私钥", systemImage: "key") }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .background(Color(.systemGroupedBackground))
+                } secondary: {
+                    List {
+                        actionSection(a)
                     }
+                    .mpList()
+                } flat: {
+                    List {
+                        Section { qrCard(a) }
+                        actionSection(a)
+                    }
+                    .mpList()
                 }
+            } else {
+                ProgressView()
             }
         }
-        .mpList()
         .subpage(verbatim: model.account(accountID)?.name ?? L("收款"))
         .sheet(isPresented: $exportKey, onDismiss: model.clearSecrets) {
             WalletSecretsView(model: model, account: model.account(accountID))
                 .sheetHUD(model.ctx.hud)
         }
         .task { await model.load() }
+    }
+
+    private func qrCard(_ a: WalletAccount) -> some View {
+        VStack(spacing: Metrics.rowSpacing) {
+            QRCodeImage(text: a.address)
+                .frame(maxWidth: 220, maxHeight: 220)
+                .aspectRatio(1, contentMode: .fit)
+            HighlightedAddress(address: a.address)
+            Text(a.path.isEmpty ? a.chain.displayName : "\(a.chain.displayName) · \(a.path)")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Metrics.rowSpacing)
+    }
+
+    @ViewBuilder private func actionSection(_ a: WalletAccount) -> some View {
+        Section {
+            Button { model.ctx.copy(a.address, label: L("地址")) } label: { Label("拷贝地址", systemImage: "doc.on.doc") }
+            ShareLink(item: a.address) { Label("分享", systemImage: "square.and.arrow.up") }
+            if model.wallet?.kind != .watch {
+                Button { exportKey = true } label: { Label("导出私钥", systemImage: "key") }
+            }
+        }
     }
 }
 

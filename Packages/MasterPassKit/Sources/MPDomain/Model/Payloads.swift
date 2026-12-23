@@ -173,7 +173,17 @@ public enum Appearance: String, Sendable, Codable, CaseIterable { case system, l
 
 public enum ItemSortOrder: String, Sendable, Codable, CaseIterable { case name, updatedAt }
 
+/// Feature tabs that can be toggled in Settings; Settings itself is always visible.
+public enum FeatureTab: String, Sendable, Codable, CaseIterable, Hashable, Identifiable {
+    case logins, otp, wallets, notes
+    public var id: String { rawValue }
+}
+
 public struct AppSettings: Sendable, Equatable, Codable {
+    /// Minimum number of enabled feature tabs; combined with the required Settings tab this
+    /// guarantees at least 3 visible menus at all times.
+    public static let minimumFeatureTabs = 2
+
     public var generator: GeneratorRules
     public var autoLock: AutoLockInterval
     public var lockOnBackground: Bool
@@ -181,17 +191,37 @@ public struct AppSettings: Sendable, Equatable, Codable {
     public var appearance: Appearance
     public var faceIDEnabled: Bool
     public var listSort: ItemSortOrder
+    public var enabledTabs: [FeatureTab]
 
     public init(generator: GeneratorRules = .default, autoLock: AutoLockInterval = .fiveMinutes,
                 lockOnBackground: Bool = false, clipboardClear: ClipboardClear = .oneMinute,
                 appearance: Appearance = .system, faceIDEnabled: Bool = true,
-                listSort: ItemSortOrder = .name) {
+                listSort: ItemSortOrder = .name, enabledTabs: [FeatureTab] = FeatureTab.allCases) {
         self.generator = generator; self.autoLock = autoLock; self.lockOnBackground = lockOnBackground
         self.clipboardClear = clipboardClear; self.appearance = appearance; self.faceIDEnabled = faceIDEnabled
-        self.listSort = listSort
+        self.listSort = listSort; self.enabledTabs = Self.normalizedEnabledTabs(enabledTabs)
     }
 
     public static let `default` = AppSettings()
+
+    /// Total visible menus including the required Settings tab (always 3...5).
+    public var totalVisibleTabCount: Int { enabledTabs.count + 1 }
+
+    /// True when `tab` is enabled and turning it off still leaves at least `minimumFeatureTabs` enabled.
+    public func canDisable(_ tab: FeatureTab) -> Bool {
+        enabledTabs.contains(tab) && enabledTabs.count > Self.minimumFeatureTabs
+    }
+
+    /// Deduplicates, preserves canonical order, and guarantees at least `minimumFeatureTabs` entries.
+    public static func normalizedEnabledTabs(_ tabs: [FeatureTab]) -> [FeatureTab] {
+        var set = Set(tabs)
+        if set.count < minimumFeatureTabs {
+            for tab in FeatureTab.allCases where set.count < minimumFeatureTabs {
+                set.insert(tab)
+            }
+        }
+        return FeatureTab.allCases.filter { set.contains($0) }
+    }
 }
 
 /// Secret part of any item, decrypted on demand only.

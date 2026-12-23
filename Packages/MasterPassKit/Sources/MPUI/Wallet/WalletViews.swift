@@ -7,6 +7,7 @@ struct WalletsTab: View {
     @State private var model: WalletListModel
     @State private var search: GlobalSearchModel
     @State private var loadedRevision = -1
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     init(ctx: VaultContext) {
         self.ctx = ctx
@@ -18,8 +19,10 @@ struct WalletsTab: View {
 
     var body: some View {
         @Bindable var router = model.router
-        NavigationStack(path: $router.path) {
-            SearchableTabContent(search: search, destination: { WalletRoute.item($0.id) }) { list }
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            SearchableTabContent(search: search, selection: $router.primaryRoute, destination: { row in
+                row.kind == .wallet ? WalletRoute.detail(row.id) : WalletRoute.item(row.id)
+            }) { list }
                 .globalSearch(search)
                 .tabRoot("钱包", tabBarVisible: model.router.path.isEmpty) { ctx.ocrBuffer.isPresentingCapture = true }
                 .floatingMenu("添加钱包") {
@@ -28,19 +31,24 @@ struct WalletsTab: View {
                     Button { model.router.present(.importKey) } label: { Label("导入私钥", systemImage: "key") }
                     Button { model.router.present(.watch) } label: { Label("观察地址", systemImage: "eye") }
                 }
-                .navigationDestination(for: WalletRoute.self) { route in
-                    switch route {
-                    case .detail(let id): WalletDetailView(model: WalletDetailModel(id: id, ctx: ctx))
-                    case .account(let id, let acc): AccountDetailView(model: WalletDetailModel(id: id, ctx: ctx), accountID: acc)
-                    case .item(let id): GenericItemDestination(ctx: ctx, id: id)
+        } detail: {
+            NavigationStack(path: $router.detailPath) {
+                detailRoot
+                    .navigationDestination(for: WalletRoute.self) { route in
+                        switch route {
+                        case .detail(let id): WalletDetailView(model: WalletDetailModel(id: id, ctx: ctx))
+                        case .account(let id, let acc): AccountDetailView(model: WalletDetailModel(id: id, ctx: ctx), accountID: acc)
+                        case .item(let id): GenericItemDestination(ctx: ctx, id: id)
+                        }
                     }
-                }
-                .onChange(of: model.router.path) { _, p in
-                    ctx.navigation.walletsPath = p
-                    if p.isEmpty { Task { await reload() } }
-                }
+            }
         }
-        .toolbar(model.router.path.isEmpty ? .visible : .hidden, for: .tabBar)
+        .navigationSplitViewStyle(.balanced)
+        .compactTabBarVisibility(model.router.path.isEmpty)
+        .onChange(of: model.router.path) { _, p in
+            ctx.navigation.walletsPath = p
+            if p.isEmpty { Task { await reload() } }
+        }
         .sheet(item: $router.sheet, onDismiss: { Task { await reload() } }) { sheet in
             Group {
                 switch sheet {
@@ -62,6 +70,26 @@ struct WalletsTab: View {
         }
     }
 
+    @ViewBuilder private var detailRoot: some View {
+        switch model.router.primaryRoute {
+        case .detail(let id):
+            WalletDetailView(model: WalletDetailModel(id: id, ctx: ctx)) {
+                model.router.primaryRoute = nil
+            }
+            .id(id)
+        case .account(let id, let acc):
+            AccountDetailView(model: WalletDetailModel(id: id, ctx: ctx), accountID: acc)
+                .id("\(id)-\(acc)")
+        case .item(let id):
+            GenericItemDestination(ctx: ctx, id: id) {
+                model.router.primaryRoute = nil
+            }
+            .id(id)
+        case nil:
+            DetailPlaceholder(title: "钱包", systemImage: "wallet.bifold", description: "从左侧选择一项查看详情")
+        }
+    }
+
     private func reload() async {
         let rev = ctx.itemsRevision
         await model.load()
@@ -70,7 +98,8 @@ struct WalletsTab: View {
     }
 
     private var list: some View {
-        List {
+        @Bindable var router = model.router
+        return List(selection: $router.primaryRoute) {
             if let targetID = model.firstUnbackedID {
                 Section {
                     NavigationLink(value: WalletRoute.detail(targetID)) {

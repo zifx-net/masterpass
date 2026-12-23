@@ -269,6 +269,25 @@ public struct RecoveryKitDisplay: Equatable, Identifiable, Sendable {
 /// Top-level tab identifier preserved across lock/unlock cycles.
 public enum AppTab: Hashable, Sendable {
     case logins, otp, wallets, notes, settings
+
+    public var featureTab: FeatureTab? {
+        switch self {
+        case .logins: .logins
+        case .otp: .otp
+        case .wallets: .wallets
+        case .notes: .notes
+        case .settings: nil
+        }
+    }
+
+    public init(_ feature: FeatureTab) {
+        switch feature {
+        case .logins: self = .logins
+        case .otp: self = .otp
+        case .wallets: self = .wallets
+        case .notes: self = .notes
+        }
+    }
 }
 
 /// Memory-only navigation state (tab selection + non-secret route IDs) preserved across lock/unlock
@@ -341,6 +360,42 @@ public final class VaultContext {
          app: AppModel?) {
         self.env = env; self.session = session; self.hud = hud; self.settings = settings
         self.navigation = navigation; self.insertIntoActiveInput = insertIntoActiveInput; self.app = app
+        ensureSelectedTabEnabled()
+    }
+
+    public func isTabEnabled(_ tab: AppTab) -> Bool {
+        guard let feature = tab.featureTab else { return true }
+        return settings.enabledTabs.contains(feature)
+    }
+
+    public var firstEnabledTab: AppTab {
+        settings.enabledTabs.first.map(AppTab.init) ?? .settings
+    }
+
+    /// Toggles visibility of a feature tab while enforcing at least 3 total menus (including Settings).
+    @discardableResult
+    public func setTab(_ tab: FeatureTab, enabled: Bool) async -> Bool {
+        if enabled {
+            guard !settings.enabledTabs.contains(tab) else { return true }
+            await updateSettings { $0.enabledTabs = AppSettings.normalizedEnabledTabs($0.enabledTabs + [tab]) }
+            return true
+        } else {
+            guard settings.canDisable(tab) else { return false }
+            await updateSettings { $0.enabledTabs = AppSettings.normalizedEnabledTabs($0.enabledTabs.filter { $0 != tab }) }
+            switch tab {
+            case .logins: navigation.loginsPath = []
+            case .otp: navigation.otpPath = []
+            case .wallets: navigation.walletsPath = []
+            case .notes: navigation.notesPath = []
+            }
+            return true
+        }
+    }
+
+    private func ensureSelectedTabEnabled() {
+        if !isTabEnabled(navigation.selectedTab) {
+            navigation.selectedTab = firstEnabledTab
+        }
     }
 
     /// Subscribes to `env.events` before returning so subsequent mutations bump `itemsRevision`.
@@ -413,7 +468,9 @@ public final class VaultContext {
     public func updateSettings(_ change: (inout AppSettings) -> Void) async {
         var s = settings
         change(&s)
+        s.enabledTabs = AppSettings.normalizedEnabledTabs(s.enabledTabs)
         settings = s
+        ensureSelectedTabEnabled()
         do { try await env.saveSettings(s, in: session) } catch { hud.error(error) }
         app?.touch()
     }

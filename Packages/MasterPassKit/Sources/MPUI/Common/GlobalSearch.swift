@@ -59,14 +59,15 @@ public final class GlobalSearchModel {
 #if os(iOS)
 import SwiftUI
 
-/// Results list for `GlobalSearchModel`. Tapping a row pushes `destination(row)` on the current tab's stack.
+/// Results list for `GlobalSearchModel`. Tapping a row opens `destination(row)` in the tab's detail column / stack.
 struct GlobalSearchResults<Route: Hashable>: View {
     let model: GlobalSearchModel
+    @Binding var selection: Route?
     let destination: (ItemRow) -> Route
 
     var body: some View {
         let groups = model.groups
-        List {
+        List(selection: $selection) {
             ForEach(groups, id: \.label) { group in
                 Section {
                     ForEach(group.rows) { row in
@@ -95,12 +96,13 @@ extension View {
 /// Swaps a tab's list for global results while a query is active.
 struct SearchableTabContent<Route: Hashable, Content: View>: View {
     let search: GlobalSearchModel
+    @Binding var selection: Route?
     let destination: (ItemRow) -> Route
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         if search.isSearching {
-            GlobalSearchResults(model: search, destination: destination)
+            GlobalSearchResults(model: search, selection: $selection, destination: destination)
         } else {
             content()
         }

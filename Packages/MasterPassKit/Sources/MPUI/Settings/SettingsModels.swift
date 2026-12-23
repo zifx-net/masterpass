@@ -4,7 +4,7 @@ import MPApplication
 import MPDomain
 
 public enum SettingsRoute: Hashable {
-    case generator, archive, trash, backup, recoveryKit, changePassword, importData, about, item(ItemID)
+    case generator, archive, trash, backup, recoveryKit, changePassword, importData, tabs, about, item(ItemID)
 }
 
 @MainActor @Observable
@@ -18,6 +18,15 @@ public final class SettingsModel {
 
     public var settings: AppSettings { ctx.settings }
     public var biometricsAvailable: Bool { ctx.env.biometricsAvailable() }
+    public var visibleTabCount: Int { ctx.settings.totalVisibleTabCount }
+
+    public func isTabEnabled(_ tab: FeatureTab) -> Bool { ctx.settings.enabledTabs.contains(tab) }
+    public func canDisable(_ tab: FeatureTab) -> Bool { ctx.settings.canDisable(tab) }
+
+    @discardableResult
+    public func setTab(_ tab: FeatureTab, enabled: Bool) async -> Bool {
+        await ctx.setTab(tab, enabled: enabled)
+    }
 
     public func update(_ change: (inout AppSettings) -> Void) async { await ctx.updateSettings(change) }
 

@@ -15,9 +15,13 @@ struct OCRBufferOverlay: View {
             Spacer()
             if !buffer.isEmpty && !captured {
                 if buffer.isExpanded {
-                    expandedCard(buffer)
-                        .preserveKeyboardOnTap()
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    HStack {
+                        expandedCard(buffer)
+                            .frame(maxWidth: 440)
+                            .preserveKeyboardOnTap()
+                        Spacer(minLength: 0)
+                    }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
                     HStack {
                         collapsedPill(buffer)
@@ -171,6 +175,44 @@ struct OCRBufferOverlay: View {
 extension View {
     func ocrBufferOverlay(ctx: VaultContext, bottomInset: CGFloat = Metrics.fabMargin) -> some View {
         overlay { OCRBufferOverlay(ctx: ctx, bottomInset: bottomInset) }
+    }
+
+    /// Adaptive OCR overlay for `MainTabView`: offsets above the bottom tab bar only when a
+    /// bottom tab bar is actually present (compact width without a vertical edge toolbar).
+    func adaptiveTabOCRBufferOverlay(ctx: VaultContext, tabBarVisible: Bool) -> some View {
+        modifier(AdaptiveTabOCROverlayModifier(ctx: ctx, tabBarVisible: tabBarVisible))
+    }
+}
+
+private struct AdaptiveTabOCROverlayModifier: ViewModifier {
+    let ctx: VaultContext
+    let tabBarVisible: Bool
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    func body(content: Content) -> some View {
+        if #available(iOS 27.1, *) {
+            content.modifier(IOS27TabOCROverlayModifier(ctx: ctx, tabBarVisible: tabBarVisible,
+                                                        isCompact: horizontalSizeClass == .compact))
+        } else {
+            let bottomInset: CGFloat = (horizontalSizeClass == .compact && tabBarVisible)
+                ? 56 + Metrics.fabMargin
+                : Metrics.fabMargin
+            content.ocrBufferOverlay(ctx: ctx, bottomInset: bottomInset)
+        }
+    }
+}
+
+@available(iOS 27.1, *)
+private struct IOS27TabOCROverlayModifier: ViewModifier {
+    let ctx: VaultContext
+    let tabBarVisible: Bool
+    let isCompact: Bool
+    @Environment(\.toolbarVerticalEdge) private var toolbarVerticalEdge
+
+    func body(content: Content) -> some View {
+        let hasBottomTabBar = isCompact && tabBarVisible && toolbarVerticalEdge == nil
+        let bottomInset: CGFloat = hasBottomTabBar ? 56 + Metrics.fabMargin : Metrics.fabMargin
+        content.ocrBufferOverlay(ctx: ctx, bottomInset: bottomInset)
     }
 }
 #endif

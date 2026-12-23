@@ -81,38 +81,44 @@ struct LockView: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: Metrics.sectionSpacing) {
-            Spacer()
-            BrandHeader(title: "MasterPass", message: "输入主密码以解锁")
-            SecureField("主密码", text: $password)
-                .textContentType(.password)
-                .focused($focused)
-                .submitLabel(.go)
-                .onSubmit(submit)
-                .padding()
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .padding(.horizontal, Metrics.screenMargin)
-            if let message = model.unlockMessage {
-                Text(message).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+        HingeSplitContainer {
+            VStack {
+                Spacer(minLength: 16)
+                BrandHeader(title: "MasterPass", message: "输入主密码以解锁")
+                    .frame(maxWidth: 420)
+                    .padding(.horizontal, Metrics.screenMargin)
+                Spacer(minLength: 16)
             }
-            Button(action: submit) {
-                Group { if model.busy { ProgressView() } else { Text("解锁") } }.frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent).controlSize(.large).tint(BrandTheme.accent)
-            .padding(.horizontal, Metrics.screenMargin)
-            .disabled(password.isEmpty || model.busy)
-            if model.biometricsAvailable {
-                Button { Task { await model.unlockWithBiometrics() } } label: {
-                    Label("使用 Face ID 解锁", systemImage: "faceid")
+        } secondary: {
+            ScrollView {
+                VStack(spacing: Metrics.sectionSpacing) {
+                    unlockControls
                 }
-                .tint(BrandTheme.accent)
+                .frame(maxWidth: 420)
+                .padding(.horizontal, Metrics.screenMargin)
+                .padding(.vertical, Metrics.sectionSpacing)
+                .frame(maxWidth: .infinity)
             }
-            Button("使用恢复码解锁") { showRecoverySheet = true }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Spacer(); Spacer()
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+        } flat: {
+            GeometryReader { proxy in
+                ScrollView {
+                    VStack(spacing: Metrics.sectionSpacing) {
+                        Spacer(minLength: 24)
+                        BrandHeader(title: "MasterPass", message: "输入主密码以解锁")
+                        unlockControls
+                        Spacer(minLength: 24)
+                    }
+                    .frame(maxWidth: 420)
+                    .padding(.horizontal, Metrics.screenMargin)
+                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDismissesKeyboard(.interactively)
+            }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
         .sheet(isPresented: $showRecoverySheet) {
             RecoveryCodeUnlockSheet(model: model)
@@ -121,6 +127,33 @@ struct LockView: View {
             if model.biometricsAvailable { await model.lockScreenAppeared() }
             if model.phase == .locked && !model.biometricsAvailable { focused = true }
         }
+    }
+
+    @ViewBuilder private var unlockControls: some View {
+        SecureField("主密码", text: $password)
+            .textContentType(.password)
+            .focused($focused)
+            .submitLabel(.go)
+            .onSubmit(submit)
+            .padding()
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        if let message = model.unlockMessage {
+            Text(message).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+        }
+        Button(action: submit) {
+            Group { if model.busy { ProgressView() } else { Text("解锁") } }.frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent).controlSize(.large).tint(BrandTheme.accent)
+        .disabled(password.isEmpty || model.busy)
+        if model.biometricsAvailable {
+            Button { Task { await model.unlockWithBiometrics() } } label: {
+                Label("使用 Face ID 解锁", systemImage: "faceid")
+            }
+            .tint(BrandTheme.accent)
+        }
+        Button("使用恢复码解锁") { showRecoverySheet = true }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
     }
 
     /// Clears the field immediately, also when the password is wrong (TECH §5.4): the bound
@@ -169,7 +202,7 @@ struct RecoveryCodeUnlockSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .adaptiveMediumSheet()
     }
 
     private func submit() {
@@ -331,28 +364,69 @@ struct MainTabView: View {
     }
 
     var body: some View {
-        @Bindable var nav = ctx.navigation
         @Bindable var ocrBuffer = ctx.ocrBuffer
-        TabView(selection: $nav.selectedTab) {
-            LoginsTab(ctx: ctx)
-                .tag(AppTab.logins)
-                .tabItem { Label("密码", systemImage: "key.fill") }
-            OTPTab(ctx: ctx)
-                .tag(AppTab.otp)
-                .tabItem { Label("验证码", systemImage: "clock.badge.checkmark") }
-            WalletsTab(ctx: ctx)
-                .tag(AppTab.wallets)
-                .tabItem { Label("钱包", systemImage: "wallet.bifold") }
-            NotesTab(ctx: ctx)
-                .tag(AppTab.notes)
-                .tabItem { Label("笔记", systemImage: "note.text") }
-            SettingsTab(ctx: ctx)
-                .tag(AppTab.settings)
-                .tabItem { Label("设置", systemImage: "gearshape") }
-        }
-        .ocrBufferOverlay(ctx: ctx, bottomInset: isTabBarVisible ? 56 + Metrics.fabMargin : Metrics.fabMargin)
-        .sheet(isPresented: $ocrBuffer.isPresentingCapture) {
-            OCRCaptureSheet(ctx: ctx)
+        tabs
+            .adaptiveTabOCRBufferOverlay(ctx: ctx, tabBarVisible: isTabBarVisible)
+            .sheet(isPresented: $ocrBuffer.isPresentingCapture) {
+                OCRCaptureSheet(ctx: ctx)
+            }
+    }
+
+    @ViewBuilder private var tabs: some View {
+        @Bindable var nav = ctx.navigation
+        if #available(iOS 18.0, *) {
+            TabView(selection: $nav.selectedTab) {
+                if ctx.isTabEnabled(.logins) {
+                    Tab("密码", systemImage: "key.fill", value: AppTab.logins) {
+                        LoginsTab(ctx: ctx)
+                    }
+                }
+                if ctx.isTabEnabled(.otp) {
+                    Tab("验证码", systemImage: "clock.badge.checkmark", value: AppTab.otp) {
+                        OTPTab(ctx: ctx)
+                    }
+                }
+                if ctx.isTabEnabled(.wallets) {
+                    Tab("钱包", systemImage: "wallet.bifold", value: AppTab.wallets) {
+                        WalletsTab(ctx: ctx)
+                    }
+                }
+                if ctx.isTabEnabled(.notes) {
+                    Tab("笔记", systemImage: "note.text", value: AppTab.notes) {
+                        NotesTab(ctx: ctx)
+                    }
+                }
+                Tab("设置", systemImage: "gearshape", value: AppTab.settings) {
+                    SettingsTab(ctx: ctx)
+                }
+            }
+            .tabViewStyle(.sidebarAdaptable)
+        } else {
+            TabView(selection: $nav.selectedTab) {
+                if ctx.isTabEnabled(.logins) {
+                    LoginsTab(ctx: ctx)
+                        .tag(AppTab.logins)
+                        .tabItem { Label("密码", systemImage: "key.fill") }
+                }
+                if ctx.isTabEnabled(.otp) {
+                    OTPTab(ctx: ctx)
+                        .tag(AppTab.otp)
+                        .tabItem { Label("验证码", systemImage: "clock.badge.checkmark") }
+                }
+                if ctx.isTabEnabled(.wallets) {
+                    WalletsTab(ctx: ctx)
+                        .tag(AppTab.wallets)
+                        .tabItem { Label("钱包", systemImage: "wallet.bifold") }
+                }
+                if ctx.isTabEnabled(.notes) {
+                    NotesTab(ctx: ctx)
+                        .tag(AppTab.notes)
+                        .tabItem { Label("笔记", systemImage: "note.text") }
+                }
+                SettingsTab(ctx: ctx)
+                    .tag(AppTab.settings)
+                    .tabItem { Label("设置", systemImage: "gearshape") }
+            }
         }
     }
 }

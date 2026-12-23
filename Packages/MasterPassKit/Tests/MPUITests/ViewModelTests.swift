@@ -1086,6 +1086,45 @@ import MPOTP
         #expect(h.app.phase == .unlocked)
     }
 
+    @Test func menuVisibilityEnforcesMinimumThreeIncludingSettingsAndPersists() async throws {
+        let h = Harness()
+        let ctx = await h.unlocked()
+        let s = SettingsModel(ctx: ctx)
+
+        // Default: all 4 feature tabs + Settings = 5 visible menus.
+        #expect(s.visibleTabCount == 5)
+        #expect(ctx.isTabEnabled(.settings))
+        #expect(AppSettings.normalizedEnabledTabs([]).count == AppSettings.minimumFeatureTabs)
+        #expect(AppSettings.normalizedEnabledTabs([.notes]).count == AppSettings.minimumFeatureTabs)
+
+        // Can disable 2 feature tabs (leaving logins, otp, settings = 3 menus).
+        #expect(await s.setTab(.wallets, enabled: false))
+        #expect(s.visibleTabCount == 4)
+        #expect(await s.setTab(.notes, enabled: false))
+        #expect(s.visibleTabCount == 3)
+        #expect(!s.canDisable(.logins))
+        #expect(!s.canDisable(.otp))
+
+        // Refuses disabling a 3rd feature tab (would drop below 3 total menus).
+        #expect(!(await s.setTab(.otp, enabled: false)))
+        #expect(s.visibleTabCount == 3)
+        #expect(ctx.isTabEnabled(.logins) && ctx.isTabEnabled(.otp) && ctx.isTabEnabled(.settings))
+
+        // Selected tab falls back automatically if disabled.
+        #expect(await s.setTab(.notes, enabled: true))
+        ctx.navigation.selectedTab = .notes
+        #expect(await s.setTab(.notes, enabled: false))
+        #expect(ctx.navigation.selectedTab == .logins)
+
+        // Persists across lock/unlock.
+        await h.app.lock()
+        await h.app.unlock(password: "password123")
+        let unlockedCtx = try #require(h.app.context)
+        #expect(unlockedCtx.settings.enabledTabs == [.logins, .otp])
+        #expect(unlockedCtx.settings.totalVisibleTabCount == 3)
+        #expect(unlockedCtx.isTabEnabled(.settings))
+    }
+
     @Test func wipeRequiresWord() async {
         let h = Harness()
         let ctx = await h.unlocked()
@@ -1143,6 +1182,37 @@ import MPOTP
         #expect(r.sheet == .edit(nil))
         r.dismissSheet()
         #expect(r.sheet == nil)
+    }
+
+    @Test func routerSplitViewPrimaryAndDetailPathsStayInSync() {
+        let r = Router<LoginRoute, LoginSheet>()
+        let first = ItemID()
+        let second = ItemID()
+
+        #expect(r.primaryRoute == nil && r.detailPath.isEmpty)
+
+        // Selecting a primary route populates path; nested pushes extend detailPath.
+        r.primaryRoute = .detail(first)
+        #expect(r.path == [.detail(first)])
+        #expect(r.primaryRoute == .detail(first) && r.detailPath.isEmpty)
+
+        r.detailPath = [.history(first)]
+        #expect(r.path == [.detail(first), .history(first)])
+        #expect(r.primaryRoute == .detail(first))
+        #expect(r.detailPath == [.history(first)])
+
+        // Re-selecting the same primary route preserves nested detailPath (e.g. fold/unfold).
+        r.primaryRoute = .detail(first)
+        #expect(r.path == [.detail(first), .history(first)])
+
+        // Switching primary selection clears nested sub-routes from the previous item.
+        r.primaryRoute = .detail(second)
+        #expect(r.path == [.detail(second)])
+        #expect(r.detailPath.isEmpty)
+
+        // Clearing primary selection pops everything cleanly.
+        r.primaryRoute = nil
+        #expect(r.path.isEmpty && r.detailPath.isEmpty)
     }
 
     @Test func errorMessages() {
