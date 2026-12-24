@@ -128,12 +128,12 @@ struct PasswordGeneratorTests {
         #expect(r.symbolSet == "_")
     }
 
-    @Test(arguments: [1, 3, 4, 5, 8, 12])
+    @Test(arguments: [1, 2, 3, 4, 5, 8, 12])
     func memorableWordCountAndDefaults(words: Int) {
         var rng = SeededRNG(state: 9)
         let p = gen.generate(GeneratorRules(mode: .memorable, wordCount: words, separator: "."), using: &rng)
         let parts = p.split(separator: ".")
-        #expect(parts.count == min(max(words, 3), 8))
+        #expect(parts.count == min(max(words, 2), 8))
         // Defaults: first letter upper-cased and one digit after every word.
         for part in parts {
             #expect(part.first?.isUppercase == true)
@@ -207,6 +207,7 @@ struct PasswordGeneratorTests {
         #expect(twoParts.filter { $0.allSatisfy(\.isLetter) }.count == 3)
 
         // Scope >= wordCount normalizes to .all.
+        #expect(GeneratorRules(wordCount: 2, wordNumberScope: .count(2)).normalized.wordNumberScope == .all)
         #expect(GeneratorRules(wordCount: 3, wordNumberScope: .count(3)).normalized.wordNumberScope == .all)
         #expect(GeneratorRules(wordCount: 3, wordNumberScope: .count(5)).normalized.wordNumberScope == .all)
     }

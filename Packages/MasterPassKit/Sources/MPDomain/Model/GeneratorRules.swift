@@ -30,7 +30,7 @@ public struct GeneratorRules: Sendable, Equatable, Codable {
 
     public static let randomLengths = 8...64
     public static let pinLengths = 4...12
-    public static let wordCounts = 3...8
+    public static let wordCounts = 2...8
     public static let separators = ["-", ".", "_"]
     public static let allSymbols = "!@#$%^&*-_=+?"
 
@@ -46,7 +46,7 @@ public struct GeneratorRules: Sendable, Equatable, Codable {
     public var symbolSet: String
     /// PIN mode only: 4–12.
     public var pinLength: Int
-    /// Memorable: 3–8 words.
+    /// Memorable: 2–8 words (defaults to 3).
     public var wordCount: Int
     /// Memorable: one of `separators` (`-`, `.`, `_`).
     public var separator: String
